@@ -13,7 +13,6 @@ Aufruf:
 Im Fenster: Leertaste = Pause, r = von vorn.
 """
 import argparse
-import glob
 import os
 import sys
 import time
@@ -21,6 +20,7 @@ import time
 import numpy as np
 
 import rplidar_c1 as L
+from rplidar_capture import capture_base, latest_capture
 from rplidar_odometry import run_odometry, world_points
 
 
@@ -114,8 +114,8 @@ def main():
     ap.add_argument("--gif-step", type=float, default=0.2, help="s Aufnahmezeit pro GIF-Bild")
     args = ap.parse_args()
 
-    path = args.capture or sorted(glob.glob("captures/scan_*.csv"))[-1]
-    name = os.path.basename(path)[:-4]
+    path = args.capture or latest_capture()
+    name = os.path.basename(capture_base(path))
     print(f"Aufnahme: {path} - berechne Pfad ...")
     player = Player(path, args.persist, args.floor, args.cell)
 
@@ -126,7 +126,7 @@ def main():
         from matplotlib.animation import PillowWriter
 
         fig, draw = build_figure(player, name, args.size)
-        gif, png = path[:-4] + "_map.gif", path[:-4] + "_map.png"
+        gif, png = capture_base(path) + "_map.gif", capture_base(path) + "_map.png"
         times = np.arange(player.t0, player.t1 + 1e-9, args.gif_step)
         writer = PillowWriter(fps=max(1, round(1 / args.gif_step * args.speed)))
         with writer.saving(fig, gif, dpi=70):

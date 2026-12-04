@@ -36,6 +36,7 @@ import serial
 from rplidar_c1 import CMD_SCAN, RPLidarC1
 
 COLUMNS = ["t", "rev", "angle_deg", "dist_mm", "quality", "start"]
+CAPTURE_NAME = r"scan_\d{8}_\d{6}\.csv(\.gz)?$"  # nur Rohaufnahmen, keine *_trajectory.csv o.ae.
 NO_DATA_TIMEOUT = 5.0  # s ohne Daten -> Aufnahme beenden (Kabel ab o.ae.)
 
 
@@ -56,6 +57,7 @@ def capture(port, baud, out_dir, note, duration):
         "note": note,
         "columns": COLUMNS,
         "start_unix": time.time(),
+        "time_source": "Ankunftszeit (Systemuhr); unter WSL sprunghaft -> load_capture rechnet aus der Messnummer neu",
         "start_local": datetime.now().isoformat(timespec="seconds"),
     }
 
@@ -153,12 +155,41 @@ def capture(port, baud, out_dir, note, duration):
 
 
 # --- Laden fuer die spaetere Auswertung ---------------------------------------
-def load_capture(path):
-    """CSV laden -> dict {spalte: numpy-Array}."""
+def find_captures(folder="captures"):
+    """Alle Rohaufnahmen (.csv oder gepackt .csv.gz), aelteste zuerst."""
+    import re
+
+    names = [n for n in os.listdir(folder) if re.fullmatch(CAPTURE_NAME, n)] if os.path.isdir(folder) else []
+    return [os.path.join(folder, n) for n in sorted(names)]
+
+
+def latest_capture(folder="captures"):
+    files = find_captures(folder)
+    if not files:
+        raise SystemExit(f"Keine Aufnahme in {folder}/ gefunden")
+    return files[-1]
+
+
+def capture_base(path):
+    """Pfad ohne .csv bzw. .csv.gz - Grundlage fuer abgeleitete Dateien."""
+    for ext in (".csv.gz", ".csv"):
+        if path.endswith(ext):
+            return path[: -len(ext)]
+    return path
+
+
+def load_capture(path, retime=True):
+    """CSV (auch gepackt als .csv.gz) laden -> dict {spalte: numpy-Array}.
+
+    retime=True: Zeitstempel aus der laufenden Messnummer neu berechnen. Die gespeicherten Zeiten
+    sind Ankunftszeiten am Rechner; ueber usbipd kommen Daten teils sekundenlang verzoegert und
+    gebuendelt an, und die Systemuhr kann springen. Der Lidar misst dagegen in sehr gleichmaessigem
+    Takt. Die Originalzeiten bleiben als "t_raw" erhalten.
+    """
     import numpy as np
 
     a = np.loadtxt(path, delimiter=",", skiprows=1, ndmin=2).reshape(-1, len(COLUMNS))
-    return {
+    data = {
         "t": a[:, 0],
         "rev": a[:, 1].astype(np.int64),
         "angle_deg": a[:, 2],
@@ -166,6 +197,29 @@ def load_capture(path):
         "quality": a[:, 4].astype(np.int64),
         "start": a[:, 5].astype(bool),
     }
+    data["t_raw"] = data["t"]
+    if retime and len(a) > 5000:
+        data["t"], data["sample_rate_hz"] = retime_from_index(data["t_raw"])
+    return data
+
+
+def retime_from_index(t_raw):
+    """Zeit = Startzeit + Messnummer / Messrate.
+
+    Messrate = Anzahl Messungen / Spanne der Ankunftszeiten. Unter WSL laeuft die Uhr zwischendurch
+    zu langsam und wird ruckartig an Windows angeglichen; im Mittel stimmt sie, die Spruenge
+    dazwischen verschwinden durch die Neuberechnung. (Es gehen dabei keine Messungen verloren:
+    der Winkel laeuft ueber jede scheinbare Pause nahtlos weiter.)
+    Startzeit: untere Huelle der Ankunftszeiten in den ersten Sekunden (kleinste Verzoegerung).
+    """
+    import numpy as np
+
+    span = t_raw[-1] - t_raw[0]
+    dt = span / max(len(t_raw) - 1, 1)
+    idx = np.arange(len(t_raw), dtype=float)
+    first = idx < min(len(idx), int(3.0 / dt))
+    t0 = float(np.min(t_raw[first] - idx[first] * dt))
+    return t0 + idx * dt, 1.0 / dt
 
 
 def iter_revolutions(data, with_no_echo=False):

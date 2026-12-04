@@ -197,12 +197,9 @@ class ReplaySource:
 
 
 def latest_capture(folder="captures"):
-    import glob
+    from rplidar_capture import latest_capture as _latest
 
-    files = sorted(glob.glob(os.path.join(folder, "scan_*.csv")))
-    if not files:
-        raise SystemExit(f"Keine Aufnahme in {folder}/ gefunden")
-    return files[-1]
+    return _latest(folder)
 
 
 def cmd_info(lidar):

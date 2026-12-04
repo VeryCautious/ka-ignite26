@@ -1,0 +1,31 @@
+{
+  "device": "Slamtec RPLIDAR C1",
+  "info": {
+    "model": 65,
+    "firmware": "1.02",
+    "hardware": 18
+  },
+  "health": {
+    "status": "OK",
+    "error_code": 0
+  },
+  "port": "/dev/ttyUSB0",
+  "baud": 460800,
+  "note": "Rundgang EG, Start=Ende am Klebeband",
+  "columns": [
+    "t",
+    "rev",
+    "angle_deg",
+    "dist_mm",
+    "quality",
+    "start"
+  ],
+  "start_unix": 1796419722.1371408,
+  "start_local": "2026-12-04T22:28:42",
+  "end_unix": 1796420022.2749786,
+  "duration_s": 300.064,
+  "end_reason": "--duration 300 s erreicht",
+  "revolutions": 2976,
+  "measurements": 1508568,
+  "measurements_with_echo": 1183052
+}

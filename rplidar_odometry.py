@@ -21,7 +21,6 @@ heading = Drehung der Sensor-0-Grad-Richtung, positiv im Uhrzeigersinn (wie die 
 """
 import argparse
 import csv
-import glob
 import os
 import sys
 import time
@@ -29,7 +28,7 @@ import time
 import numpy as np
 from scipy.spatial import cKDTree
 
-from rplidar_capture import iter_revolutions, load_capture
+from rplidar_capture import capture_base, iter_revolutions, latest_capture, load_capture
 
 
 # --- Geometrie-Helfer ----------------------------------------------------------
@@ -295,11 +294,11 @@ def main():
     ap.add_argument("--keyframes", type=int, default=30, help="Schluessel-Scans in der lokalen Karte")
     args = ap.parse_args()
 
-    path = args.capture or sorted(glob.glob("captures/scan_*.csv"))[-1]
+    path = args.capture or latest_capture()
     print(f"Aufnahme: {path}")
     out, scans, voxel = run_odometry(path, args.min_range, args.max_range, args.voxel, not args.no_deskew,
                                      args.kf_dist, args.kf_rot, args.keyframes)
-    base = path[:-4]
+    base = capture_base(path)
     with open(base + "_trajectory.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["t", "rev", "x_m", "y_m", "heading_deg", "inlier_ratio", "rms_m", "ok"])
