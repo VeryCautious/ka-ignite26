@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einsatzkarte</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* Neutraltöne, leicht blau getönt */
+    --bg: #0d1116;
+    --surface: #141a21;
+    --surface-2: #1b222b;
+    --border: #28313c;
+    --text: #e7ebf0;
+    --text-2: #9ba6b5;
+    --text-3: #6c7786;
+    /* Karte */
+    --map-free: #1a232e;
+    --map-obstacle: #55657a;
+    --map-wall: #e3e9f0;
+    --map-edge: #8a98aa;
+    /* Einsatzkräfte: feste Reihenfolge, nur drei unterscheidbare Farben, danach neutral */
+    --agent-1: #338ced;
+    --agent-2: #e76624;
+    --agent-3: #00a888;
+    --agent-other: #aab4c2;
+    /* Status (reserviert, immer mit Symbol und Text) */
+    --good: #0aac23;      --good-text: #7fdc8c;
+    --warning: #fbb315;   --warning-text: #fcc95a;
+    --critical: #dc3c3d;  --critical-text: #f19595;
+    --space: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 400 14px/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap;
+    padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  h1 { font-size: 18px; line-height: 1.2; margin: 0; font-weight: 600; }
+  h2 { font-size: 13px; line-height: 1.2; margin: 24px 0 12px; font-weight: 600; color: var(--text-2); }
+  h2:first-child { margin-top: 0; }
+  .num { font-variant-numeric: tabular-nums; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .conn svg, .badge svg { width: 12px; height: 12px; flex: none; }
+  .conn.ok { color: var(--good-text); }
+  .conn.lost { color: var(--critical-text); }
+  .head-stats { margin-left: auto; color: var(--text-2); font-size: 13px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .head-stats b { color: var(--text); font-weight: 400; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+  .map { position: relative; min-height: 320px; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas.dragging { cursor: grabbing; }
+  .map-tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center; }
+  button {
+    font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 14px; cursor: pointer;
+  }
+  button:hover { border-color: var(--text-3); }
+  button:focus-visible { outline: 2px solid var(--agent-1); outline-offset: 2px; }
+  .follow-note { font-size: 13px; color: var(--text-2); background: rgba(13, 17, 22, .8); padding: 4px 10px; border-radius: 6px; }
+  .legend, .scale {
+    position: absolute; bottom: 12px; background: rgba(13, 17, 22, .82); border: 1px solid var(--border);
+    border-radius: 6px; font-size: 12px; color: var(--text-2);
+  }
+  .legend { left: 12px; padding: 8px 12px; display: grid; grid-template-columns: auto auto; gap: 4px 10px; align-items: center; }
+  .legend i { display: block; width: 26px; }
+  .legend .l-wall { border-top: 3px solid var(--map-wall); }
+  .legend .l-edge { border-top: 2px solid var(--map-edge); }
+  .legend .l-doorway { height: 3px; background: repeating-linear-gradient(90deg, var(--map-wall) 0 5px, transparent 5px 9px); opacity: .7; }
+  .legend .l-obst { width: 8px; height: 8px; background: var(--map-obstacle); margin-left: 9px; }
+  .legend .l-free { width: 26px; height: 10px; background: var(--map-free); border: 1px solid var(--border); }
+  .scale { right: 12px; padding: 6px 10px 8px; text-align: center; }
+  .scale i { display: block; height: 6px; border: 1px solid var(--text-2); border-top: 0; margin-top: 2px; }
+  .tooltip {
+    position: absolute; pointer-events: none; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; display: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+  }
+  .tooltip strong { font-weight: 600; }
+  .tooltip span { color: var(--text-2); }
+  .empty {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .empty > div { max-width: 520px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 24px; }
+  .empty h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.2; font-weight: 600; }
+  .empty p { margin: 0 0 12px; color: var(--text-2); }
+  .empty code {
+    display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px;
+    margin-bottom: 12px; font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--text); overflow-wrap: anywhere;
+  }
+
+  aside { border-left: 1px solid var(--border); background: var(--surface); padding: 20px; overflow-y: auto; min-height: 0; }
+  .agent {
+    display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; border-radius: 8px;
+    background: var(--surface-2);
+  }
+  .agent[aria-pressed="true"] { border-color: var(--text-2); }
+  .agent-top { display: flex; align-items: center; gap: 8px; }
+  .chip { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .agent-name { font-size: 15px; font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 9px; border-radius: 10px; white-space: nowrap; }
+  .badge.good { background: rgba(10, 172, 35, .16); color: var(--good-text); }
+  .badge.warning { background: rgba(251, 179, 21, .15); color: var(--warning-text); }
+  .badge.critical { background: rgba(220, 60, 61, .18); color: var(--critical-text); }
+  .badge.neutral { background: rgba(155, 166, 181, .14); color: var(--text-2); }
+  .agent dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0 0; font-size: 13px; }
+  .agent dt { color: var(--text-2); }
+  .agent dd { margin: 0; text-align: right; }
+  .hint { color: var(--text-3); font-size: 12px; margin: 4px 0 0; }
+  .none { color: var(--text-2); font-size: 13px; margin: 0; }
+  #events { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  #events li { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 4px 0; border-top: 1px solid var(--border); }
+  #events li:first-child { border-top: 0; }
+  #events time { color: var(--text-3); }
+  .server { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; font-size: 13px; }
+  .server dt { color: var(--text-2); }
+  .server dd { margin: 0; text-align: right; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 60vh auto; }
+    aside { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
+    body { height: auto; min-height: 100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Einsatzkarte</h1>
+  <span id="conn" class="conn lost" role="status"></span>
+  <div class="head-stats">
+    <span>Einsatzkräfte <b class="num" id="hs-agents">0</b></span>
+    <span>Wände <b class="num" id="hs-walls">0</b></span>
+    <span>Auslastung <b class="num" id="hs-load">–</b></span>
+  </div>
+</header>
+<main>
+  <section class="map" aria-label="Karte">
+    <canvas id="map" aria-label="Gemeinsame Karte mit den Positionen der Einsatzkräfte"></canvas>
+    <div class="map-tools">
+      <button id="fit" type="button">Ganze Karte zeigen</button>
+      <span id="follow-note" class="follow-note" hidden></span>
+    </div>
+    <div class="legend" aria-label="Legende">
+      <i class="l-wall"></i><span>Wand</span>
+      <i class="l-edge"></i><span>Kurze Kante</span>
+      <i class="l-doorway"></i><span>Durchgang</span>
+      <i class="l-obst"></i><span>Hindernis</span>
+      <i class="l-free"></i><span>Abgesucht</span>
+    </div>
+    <div class="scale num" id="scale"><span id="scale-text">5 m</span><i id="scale-bar"></i></div>
+    <div class="tooltip" id="tooltip"></div>
+    <div class="empty" id="empty">
+      <div>
+        <h3>Noch keine Einsatzkraft verbunden</h3>
+        <p>Starte auf einem Laptop mit Lidar den Sender. Auf anderen Laptops muss in der Adresse die IP dieses Rechners stehen, nicht 127.0.0.1.</p>
+        <code id="cmd"></code>
+        <button id="copy" type="button">Befehl kopieren</button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <h2>Einsatzkräfte</h2>
+    <div id="agents"><p class="none">Noch niemand verbunden.</p></div>
+    <p class="hint" id="agents-hint" hidden>Antippen, um die Karte dieser Einsatzkraft folgen zu lassen.</p>
+    <h2>Ereignisse</h2>
+    <p class="none" id="events-none">Noch keine Ereignisse.</p>
+    <ol id="events"></ol>
+    <h2>Server</h2>
+    <dl class="server num">
+      <dt>Rechenzeit je Scan</dt><dd id="sv-ms">–</dd>
+      <dt>Verworfene Scans</dt><dd id="sv-drop">–</dd>
+      <dt>Wandlänge</dt><dd id="sv-wall">–</dd>
+      <dt>Kartenstand</dt><dd id="sv-map">–</dd>
+    </dl>
+  </aside>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const C = {
+  bg: css("--bg"), surface: css("--surface"), border: css("--border"), text: css("--text"), text2: css("--text-2"),
+  free: css("--map-free"), obstacle: css("--map-obstacle"), wall: css("--map-wall"), edge: css("--map-edge"),
+  agents: [css("--agent-1"), css("--agent-2"), css("--agent-3")], other: css("--agent-other"),
+};
+const fmt = (v, digits = 1) => {
+  const f = 10 ** digits, r = Math.round(v * f) / f || 0;   // "|| 0" verhindert "-0,0"
+  return r.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace("-", "\u2212");
+};
+const ICON = {
+  good: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warning: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l5 9.3H1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 4.8v2.6M6 8.9v.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  critical: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  neutral: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/></svg>',
+};
+
+// ---------- Zustand ----------
+const agents = new Map();          // name -> {color, trail: [[x, y]], data}
+let mapData = null;                // letzte /api/map-Antwort
+let raster = null;                 // {canvas, x0, yTop, res}
+let mapVersion = -1;
+const view = { cx: 0, cy: 0, scale: 40, auto: true, follow: null };
+const events = new Map();
+let needsDraw = true;
+
+function statusOf(a) {
+  if (!a.online) return { cls: "critical", label: `Kein Signal seit ${fmt(a.age_s ?? 0, 0)} s`, short: "kein Signal" };
+  if (a.state === "VERFOLGT") return { cls: "good", label: "Verfolgt", short: "" };
+  if (a.state === "UNSICHER") return { cls: "warning", label: "Unsicher", short: "unsicher" };
+  return { cls: "neutral", label: "Sucht Position", short: "sucht Position" };
+}
+
+// ---------- Daten vom Server ----------
+function setConn(ok) {
+  const el = $("conn");
+  el.className = "conn " + (ok ? "ok" : "lost");
+  el.innerHTML = (ok ? ICON.good + "Verbunden" : ICON.critical + "Verbindung zum Server getrennt, neuer Versuch läuft");
+}
+
+function onState(s) {
+  for (const a of s.agents) {
+    let rec = agents.get(a.name);
+    if (!rec) {   // Farbe folgt der Einsatzkraft: einmal vergeben, nie neu verteilt
+      rec = { color: agents.size < C.agents.length ? C.agents[agents.size] : C.other, trail: [], data: a };
+      agents.set(a.name, rec);
+    }
+    rec.data = a;
+    if (a.pose && a.online) {
+      const last = rec.trail[rec.trail.length - 1];
+      const d = last ? Math.hypot(a.pose.x - last[0], a.pose.y - last[1]) : Infinity;
+      if (d > 2 && last) rec.trail.push(null);            // Sprung (neu eingeordnet): Spur unterbrechen
+      if (d > 0.05) rec.trail.push([a.pose.x, a.pose.y]);
+      if (rec.trail.length > 1500) rec.trail.splice(0, rec.trail.length - 1500);
+    }
+  }
+  for (const e of s.events || []) events.set(e.id, e);
+  renderSidebar(s);
+  if (s.map && s.map.version !== mapVersion) loadMap();
+  needsDraw = true;
+}
+
+async function loadMap() {
+  try {
+    const m = await (await fetch("/api/map?points=0", { cache: "no-store" })).json();
+    mapVersion = m.version;
+    mapData = m;
+    const r = m.raster;
+    if (r && r.width > 0 && r.height > 0) {
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement("canvas");
+        cv.width = img.width; cv.height = img.height;
+        const g = cv.getContext("2d");
+        g.drawImage(img, 0, 0);
+        // Server-Palette (frei dunkel, belegt gelb) auf die Farben dieser Seite umsetzen
+        const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data;
+        const free = hexRgb(C.free), obst = hexRgb(C.obstacle);
+        for (let i = 0; i < p.length; i += 4) {
+          if (p[i + 3] === 0) continue;
+          const c = p[i] > 150 ? obst : free;
+          p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2]; p[i + 3] = 255;
+        }
+        g.putImageData(d, 0, 0);
+        raster = { canvas: cv, x0: r.origin[0], yTop: r.origin[1], res: r.res };
+        needsDraw = true;
+      };
+      img.src = r.url;
+    }
+    needsDraw = true;
+  } catch (e) { /* nächster Versuch beim nächsten Zustand */ }
+}
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+
+function connect() {
+  // Normal: laufender Datenstrom. Mit ?poll=1 in der Adresse stattdessen zweimal pro Sekunde abfragen
+  // (falls ein Netz den Datenstrom nicht durchlaesst).
+  if (new URLSearchParams(location.search).has("poll") || !window.EventSource) {
+    setInterval(() => fetch("/api/state", { cache: "no-store" }).then(r => r.json())
+      .then(s => { setConn(true); onState(s); }).catch(() => setConn(false)), 500);
+    return;
+  }
+  const es = new EventSource("/api/stream?hz=5");
+  es.addEventListener("state", e => { setConn(true); onState(JSON.parse(e.data)); });
+  es.addEventListener("map", () => loadMap());
+  es.onopen = () => setConn(true);
+  es.onerror = () => setConn(false);   // EventSource verbindet sich selbst neu
+}
+
+// ---------- Seitenleiste ----------
+function renderSidebar(s) {
+  const box = $("agents");
+  const list = [...agents.entries()];
+  $("empty").style.display = list.length ? "none" : "flex";
+  $("agents-hint").hidden = !list.length;
+  if (list.length) {
+    box.innerHTML = list.map(([name, rec]) => {
+      const a = rec.data, st = statusOf(a);
+      const pos = a.pose ? `x ${fmt(a.pose.x)} m · y ${fmt(a.pose.y)} m` : "unbekannt";
+      const lag = a.latency_ms && a.latency_ms.lag_median != null ? `${fmt(a.latency_ms.lag_median, 0)} ms` : "–";
+      return `<button type="button" class="agent" data-name="${esc(name)}" aria-pressed="${view.follow === name}"
+                title="Karte ${esc(name)} folgen lassen">
+        <span class="agent-top"><span class="chip" style="background:${rec.color}"></span>
+          <span class="agent-name">${esc(name)}</span>
+          <span class="badge ${st.cls}">${ICON[st.cls]}${st.label}</span></span>
+        <dl class="num"><dt>Position</dt><dd>${pos}</dd>
+          <dt>Letztes Signal</dt><dd>vor ${fmt(a.age_s ?? 0)} s</dd>
+          <dt>Verzögerung</dt><dd>${lag}</dd>
+          <dt>Verworfene Scans</dt><dd>${a.dropped ?? 0}</dd></dl></button>`;
+    }).join("");
+  }
+  const ev = [...events.values()].sort((x, y) => y.id - x.id).slice(0, 60);
+  $("events-none").hidden = ev.length > 0;
+  if (ev.length) {
+    $("events").innerHTML = ev.map(e =>
+      `<li><time class="num">${new Date(e.t * 1000).toLocaleTimeString("de-DE")}</time><span>${esc(e.text)}</span></li>`).join("");
+  }
+  const st = s.stats || {}, m = s.map || {};
+  const online = list.filter(([, r]) => r.data.online).length;
+  $("hs-agents").textContent = list.length ? `${online} von ${list.length} online` : "keine";
+  $("hs-walls").textContent = `${m.walls ?? 0}`;
+  $("hs-load").textContent = st.worker_load != null ? `${fmt(st.worker_load * 100, 0)} %` : "–";
+  $("sv-ms").textContent = st.ms_per_scan && st.ms_per_scan.median != null ? `${fmt(st.ms_per_scan.median, 0)} ms` : "–";
+  $("sv-drop").textContent = st.dropped != null ? `${st.dropped} von ${st.received}` : "–";
+  $("sv-wall").textContent = m.wall_length_m != null ? `${fmt(m.wall_length_m, 0)} m` : "–";
+  $("sv-map").textContent = m.version != null ? `Version ${m.version}` : "–";
+}
+const esc = t => String(t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+
+$("agents").addEventListener("click", e => {
+  const b = e.target.closest(".agent");
+  if (!b) return;
+  view.follow = view.follow === b.dataset.name ? null : b.dataset.name;
+  if (view.follow) { view.auto = false; view.scale = Math.max(view.scale, 45); }
+  document.querySelectorAll(".agent").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.name === view.follow)));
+  needsDraw = true;
+});
+$("fit").addEventListener("click", () => { view.auto = true; view.follow = null; needsDraw = true; });
+
+// ---------- Karte zeichnen ----------
+const cv = $("map"), ctx = cv.getContext("2d");
+let W = 0, H = 0;
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  needsDraw = true;
+}
+new ResizeObserver(resize).observe(cv);
+const sx = x => (x - view.cx) * view.scale + W / 2;
+const sy = y => (view.cy - y) * view.scale + H / 2;
+
+function bounds() {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const add = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+  if (raster) {
+    add(raster.x0, raster.yTop);
+    add(raster.x0 + raster.canvas.width * raster.res, raster.yTop - raster.canvas.height * raster.res);
+  }
+  for (const rec of agents.values()) if (rec.data.pose) add(rec.data.pose.x, rec.data.pose.y);
+  return isFinite(x0) ? { x0, x1, y0, y1 } : null;
+}
+
+function segs(list, color, width, dash) {
+  if (!list || !list.length) return;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = dash ? "butt" : "round";
+  ctx.setLineDash(dash || []);
+  ctx.beginPath();
+  for (const s of list) { ctx.moveTo(sx(s[0]), sy(s[1])); ctx.lineTo(sx(s[2]), sy(s[3])); }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function draw() {
+  const follow = view.follow && agents.get(view.follow);
+  if (follow && follow.data.pose) { view.cx = follow.data.pose.x; view.cy = follow.data.pose.y; }
+  else if (view.auto) {
+    const b = bounds();
+    if (b) {
+      view.cx = (b.x0 + b.x1) / 2; view.cy = (b.y0 + b.y1) / 2;
+      view.scale = Math.max(4, Math.min(120, 0.92 * Math.min(W / Math.max(b.x1 - b.x0, 4), H / Math.max(b.y1 - b.y0, 4))));
+    }
+  }
+  $("follow-note").hidden = !view.follow;
+  if (view.follow) $("follow-note").textContent = `Karte folgt ${view.follow}`;
+
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  if (raster) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(raster.canvas, sx(raster.x0), sy(raster.yTop),
+                  raster.canvas.width * raster.res * view.scale, raster.canvas.height * raster.res * view.scale);
+  }
+  if (mapData) {
+    segs(mapData.edges, C.edge, 1.5);
+    segs(mapData.walls, C.wall, 3);
+    segs(mapData.doors, "rgba(227, 233, 240, .7)", 3, [5, 4]);
+  }
+  // Spuren
+  for (const rec of agents.values()) {
+    ctx.strokeStyle = rec.color; ctx.globalAlpha = 0.55; ctx.lineWidth = 2; ctx.lineJoin = "round";
+    ctx.beginPath();
+    let pen = false;
+    for (const p of rec.trail) {
+      if (!p) { pen = false; continue; }
+      if (pen) ctx.lineTo(sx(p[0]), sy(p[1])); else ctx.moveTo(sx(p[0]), sy(p[1]));
+      pen = true;
+    }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // Einsatzkräfte: Markierung + Namensschild (Name steht immer dabei, nie nur Farbe)
+  ctx.font = "600 13px system-ui, 'Segoe UI', sans-serif"; ctx.textBaseline = "middle";
+  for (const [name, rec] of agents) {
+    const a = rec.data;
+    if (!a.pose) continue;
+    const st = statusOf(a), x = sx(a.pose.x), y = sy(a.pose.y);
+    const hx = -Math.sin(a.pose.theta), hy = -Math.cos(a.pose.theta);   // Blickrichtung des Sensors (Bildschirm)
+    ctx.globalAlpha = a.online ? 1 : 0.45;
+    ctx.beginPath();                                                    // Richtungskeil
+    ctx.moveTo(x + hx * 20, y + hy * 20);
+    ctx.lineTo(x - hy * 7, y + hx * 7); ctx.lineTo(x + hy * 7, y - hx * 7); ctx.closePath();
+    ctx.fillStyle = rec.color; ctx.strokeStyle = C.bg; ctx.lineWidth = 2; ctx.stroke(); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = st.cls === "good" ? rec.color : C.bg;               // unsicher / kein Signal: hohler Kreis
+    ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.bg; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.strokeStyle = rec.color; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.globalAlpha = 1;
+    const label = st.short ? `${name} · ${st.short}` : name;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(13, 17, 22, .85)";
+    ctx.beginPath(); ctx.roundRect(x + 14, y - 11, tw + 14, 22, 5); ctx.fill();
+    ctx.fillStyle = C.text; ctx.fillText(label, x + 21, y + 0.5);
+  }
+  // Massstab
+  const nice = [0.5, 1, 2, 5, 10, 20, 50].find(m => m * view.scale >= 60) || 50;
+  $("scale-text").textContent = `${String(nice).replace(".", ",")} m`;
+  $("scale-bar").style.width = `${nice * view.scale}px`;
+}
+(function loop() { if (needsDraw && W > 0) { needsDraw = false; draw(); } requestAnimationFrame(loop); })();
+
+// ---------- Bedienung der Karte ----------
+let drag = null;
+cv.addEventListener("pointerdown", e => {
+  drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy };
+  cv.setPointerCapture(e.pointerId); cv.classList.add("dragging");
+});
+cv.addEventListener("pointermove", e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { view.auto = false; view.follow = null; }
+    view.cx = drag.cx - dx / view.scale; view.cy = drag.cy + dy / view.scale;
+    needsDraw = true;
+    document.querySelectorAll(".agent").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.name === view.follow)));
+  }
+  hover(e);
+});
+cv.addEventListener("pointerup", () => { drag = null; cv.classList.remove("dragging"); });
+cv.addEventListener("pointerleave", () => { $("tooltip").style.display = "none"; });
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const wx = (mx - W / 2) / view.scale + view.cx, wy = view.cy - (my - H / 2) / view.scale;
+  view.scale = Math.max(4, Math.min(300, view.scale * Math.exp(-e.deltaY * 0.0015)));
+  view.auto = false;
+  if (!view.follow) { view.cx = wx - (mx - W / 2) / view.scale; view.cy = wy + (my - H / 2) / view.scale; }
+  needsDraw = true;
+}, { passive: false });
+
+function hover(e) {
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $("tooltip");
+  let best = null, bd = 22;   // Trefferbereich grösser als die Markierung
+  for (const [name, rec] of agents) {
+    const p = rec.data.pose;
+    if (!p) continue;
+    const d = Math.hypot(sx(p.x) - mx, sy(p.y) - my);
+    if (d < bd) { bd = d; best = [name, rec]; }
+  }
+  if (!best || drag) { tip.style.display = "none"; return; }
+  const a = best[1].data, st = statusOf(a);
+  const heading = ((-a.pose.theta_deg % 360) + 360) % 360;
+  tip.innerHTML = `<strong>${esc(best[0])}</strong> <span>· ${st.label}</span><br>
+    <span>Position</span> <span class="num" style="color:var(--text)">x ${fmt(a.pose.x)} m · y ${fmt(a.pose.y)} m</span><br>
+    <span>Blickrichtung</span> <span class="num" style="color:var(--text)">${fmt(heading, 0)}°</span>`;
+  tip.style.display = "block";
+  tip.style.left = Math.min(mx + 16, W - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.max(my - tip.offsetHeight - 12, 8) + "px";
+}
+
+// ---------- Leerer Zustand ----------
+$("cmd").textContent = `python fleet_client.py live --name A --server http://${location.host}`;
+$("copy").addEventListener("click", async () => {
+  const text = $("cmd").textContent, btn = $("copy");
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) {   // ohne https verweigert der Browser die Zwischenablage-Schnittstelle
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (__) { /* dann von Hand markieren */ }
+    ta.remove();
+  }
+  btn.textContent = "Kopiert";
+  setTimeout(() => { btn.textContent = "Befehl kopieren"; }, 1500);
+});
+
+setConn(false);
+$("empty").style.display = "flex";
+fetch("/api/state", { cache: "no-store" }).then(r => r.json()).then(s => { setConn(true); onState(s); }).catch(() => {});
+connect();
+</script>
+</body>
+</html>

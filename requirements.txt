@@ -1,5 +1,7 @@
 pyserial
 numpy
-matplotlib
 scipy
+matplotlib
 pillow
+# Nur Sender (fleet_client.py live): pyserial genuegt.
+# Server (fleet_server.py): pyserial, numpy, scipy.

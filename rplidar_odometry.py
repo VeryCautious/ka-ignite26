@@ -89,12 +89,17 @@ class LocalMap:
 
 
 # --- ICP Punkt-zu-Linie --------------------------------------------------------
-def icp(src, lmap, pose, max_dists=(0.6, 0.3, 0.15), iters_per_stage=10, huber=0.05):
+def icp(src, lmap, pose, max_dists=(0.6, 0.3, 0.15), iters_per_stage=10, huber=0.05, prior=0.0):
     """Richtet src (Sensorkoordinaten) an der Karte aus. pose = (x, y, theta) als Startwert.
+
+    prior > 0: der Startwert zaehlt als schwache Messung mit (prior x Anzahl Zuordnungen) Gewicht.
+    Wo die Karte nichts festlegt (z.B. laengs eines glatten Flurs), bleibt die Pose dann beim
+    Startwert statt beliebig zu gleiten; wo sie festlegt, wirkt die Vorgabe kaum.
 
     Gibt (pose, inlier_ratio, rms) zurueck.
     """
     x, y, th = pose
+    x0, y0, th0 = pose
     inl = np.zeros(len(src), bool)
     res = np.zeros(0)
     for max_d in max_dists:
@@ -120,6 +125,12 @@ def icp(src, lmap, pose, max_dists=(0.6, 0.3, 0.15), iters_per_stage=10, huber=0
             w = np.where(np.abs(r) <= huber, 1.0, huber / np.maximum(np.abs(r), 1e-12))
             H = J.T @ (J * w[:, None])
             g = J.T @ (w * r)
+            if prior > 0:
+                lam = prior * w.sum()
+                H[0, 0] += lam
+                H[1, 1] += lam
+                H[2, 2] += lam  # 1 rad zaehlt wie 1 m; gegen die Hebelarme der Punkte ist das sehr schwach
+                g += lam * np.array([x - x0, y - y0, th - th0])
             try:
                 delta = -np.linalg.solve(H + 1e-9 * np.eye(3), g)
             except np.linalg.LinAlgError:

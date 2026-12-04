@@ -20,6 +20,7 @@ import numpy as np
 from scipy import ndimage
 
 import fleetmap as F
+import floorplan as FP
 from rplidar_capture import iter_revolutions, load_capture
 from rplidar_odometry import polar_to_xy, run_odometry
 
@@ -107,7 +108,7 @@ def plot(results, png, kneel_on):
     import matplotlib.pyplot as plt
 
     plt.style.use("dark_background")
-    colors = {"A": "#ffb74d", "B": "#4fc3f7", "C": "#ce93d8"}
+    colors = dict(zip("ABC", FP.AGENT_COLORS))
     fig, axs = plt.subplots(1, len(results), figsize=(9 * len(results), 9))
     axs = np.atleast_1d(axs)
     # gemeinsamer Ausschnitt
@@ -115,26 +116,28 @@ def plot(results, png, kneel_on):
     lo, hi = np.percentile(occ_all, 0.5, axis=0) - 1, np.percentile(occ_all, 99.5, axis=0) + 1
     for ax, (title, fm, extra) in zip(axs, results):
         g = fm.grid
-        free = g.cells_xy(g.L < F.L_FREE)
         occ = g.occupied_points()
-        ax.scatter(free[:, 0], free[:, 1], s=1, c="#263238", marker="s", linewidths=0)
-        ax.scatter(occ[:, 0], occ[:, 1], s=2, c="white", marker="s", linewidths=0)
+        fp = FP.extract_walls(occ, res=g.res, is_free=g.is_free)
+        ax.set_xlim(lo[0], hi[0])
+        ax.set_ylim(lo[1], hi[1])
+        handles = FP.draw_floorplan(ax, occ, fp, grid=g, legend=False)
         for name, a in sorted(fm.agents.items()):
             L = np.array([(l[0], l[2], l[3]) for l in a.log], dtype=float)
             ok = np.isfinite(L[:, 1])
-            ax.plot(L[ok, 1], L[ok, 2], "-", color=colors.get(name, "w"), lw=2, label=f"Einsatzkraft {name}")
+            handles += ax.plot(L[ok, 1], L[ok, 2], "-", color=colors.get(name, "w"), lw=1.8, zorder=8,
+                               label=f"Einsatzkraft {name}")
             bad = np.array([l[1] != "VERFOLGT" for l in a.log]) & ok
-            ax.scatter(L[bad, 1], L[bad, 2], s=25, facecolors="none", edgecolors="red", zorder=5)
+            ax.scatter(L[bad, 1], L[bad, 2], s=25, facecolors="none", edgecolors="red", zorder=9)
             if ok.any():
                 k = np.flatnonzero(ok)[0]
-                ax.plot(L[k, 1], L[k, 2], "o", color=colors.get(name, "w"), ms=9, mec="white", zorder=6)
+                ax.plot(L[k, 1], L[k, 2], "o", color=colors.get(name, "w"), ms=9, mec="white", zorder=10)
         ax.set_aspect("equal")
         ax.set_xlim(lo[0], hi[0])
         ax.set_ylim(lo[1], hi[1])
         ax.grid(alpha=0.12)
-        ax.set_title(f"{title}\n{extra}", fontsize=11)
-        ax.legend(loc="upper right", fontsize=9)
-    fig.text(0.5, 0.01, "weiss = Wand, dunkel = abgesucht/frei, Kreis = Einstieg, rote Ringe = Scan verworfen/unsicher"
+        ax.set_title(f"{title}\n{extra} | {int(fp.is_wall.sum())} Waende, {fp.wall_length:.0f} m", fontsize=11)
+        ax.legend(handles=handles, loc="upper right", fontsize=8, framealpha=0.7)
+    fig.text(0.5, 0.01, "Kreis = Einstieg, rote Ringe = Scan verworfen/unsicher"
              + (" | A kniet bei 5-7 s" if kneel_on else ""), ha="center", fontsize=10)
     fig.tight_layout(rect=(0, 0.03, 1, 1))
     fig.savefig(png, dpi=80)

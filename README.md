@@ -1,7 +1,54 @@
-# RPLIDAR C1 – Live-Anzeige, Aufnahme, Odometrie und Karte
+# RPLIDAR C1 – gemeinsame Live-Karte für mehrere Einsatzkräfte
 
 Python-Werkzeuge für den **Slamtec RPLIDAR C1** (2D-Lidar, 360°, ca. 5000 Messungen/s, 10 Hz).
-Sie sprechen das serielle Protokoll direkt über `pyserial` an, ein SDK ist nicht nötig.
+Mehrere Laptops mit je einem Lidar schicken ihre Scans an einen Server. Der baut daraus eine
+gemeinsame Karte, verfolgt jede Einsatzkraft darin und zeigt alles live im Browser.
+Das serielle Protokoll wird direkt über `pyserial` angesprochen, ein SDK ist nicht nötig.
+
+![Dashboard](captures/dashboard.png)
+
+## Schnellstart: mit eigenem Lidar live verbinden
+
+Auf dem Laptop mit dem Lidar (Windows):
+
+1. **Treiber** für den USB-Chip des Lidars installieren: „CP210x Universal Windows Driver" von Silicon Labs
+   (entpacken, Rechtsklick auf `silabser.inf` → Installieren). Der Lidar erscheint danach als COM-Port.
+2. **Python 3** und `pyserial` installieren: `pip install pyserial`. Mehr braucht der Sender nicht.
+3. Dieses Repo holen (`git clone` oder als ZIP). Für den Sender reichen `fleet_client.py` und `rplidar_c1.py`.
+4. Ins **selbe Netz** wie der Server gehen (am besten ein Handy- oder Windows-Hotspot, Veranstaltungs-WLANs
+   trennen die Geräte oft voneinander).
+5. Sender starten, mit eigenem Namen und der Adresse des Servers:
+
+   ```powershell
+   python fleet_client.py live --name Bob --server http://<server-ip>:8765
+   ```
+
+   Der COM-Port wird automatisch gefunden (`--list-ports` zeigt die Kandidaten, `--port COM5` gibt ihn vor).
+   Die Statuszeile zeigt gesendete Umdrehungen und, sobald eingeordnet, die eigene Position in der Karte.
+
+Auf dem Server-Laptop (`pip install pyserial numpy scipy`):
+
+```powershell
+python fleet_server.py          # lauscht auf Port 8765; Firewall-Abfrage für private Netze erlauben
+```
+
+Dashboard: `http://<server-ip>:8765/` im Browser. Die Server-IP zeigt `ipconfig`.
+Unter Linux und macOS geht dasselbe mit `python3`; dort heißt der Port `/dev/ttyUSB0` bzw. `/dev/tty.usbserial-…`.
+
+Ohne Lidar ausprobieren (Aufnahmen aus `captures/` als Einsatzkräfte abspielen):
+
+```powershell
+python fleet_client.py replay captures\scan_20261204_211110.csv --name Alice
+python fleet_client.py replay captures\scan_20261204_211110.csv --name Bob --start 11.5
+```
+
+Protokoll, Zustandsformat, Netzwerk-Hinweise und Dashboard-Bedienung stehen in [SERVER.md](SERVER.md).
+
+Stand der Tests: Server, Sender und Dashboard sind mit abgespielten Aufnahmen geprüft (`fleet_test.py`,
+16 Prüfungen) und mit einem echten, stillstehenden Lidar unter Windows (101 Umdrehungen in 12 s, keine
+verloren). Ein Lauf mit mehreren echten Lidars auf mehreren Laptops steht noch aus.
+
+## Übersicht
 
 | Skript | Zweck |
 |---|---|
@@ -10,7 +57,12 @@ Sie sprechen das serielle Protokoll direkt über `pyserial` an, ein SDK ist nich
 | `rplidar_odometry.py` | schätzt aus einer Aufnahme den Laufpfad des Lidars (Scan-zu-Karte-ICP) |
 | `rplidar_mapview.py` | spielt eine Aufnahme im festen Raum ab: die Karte entsteht, der Pfad wird mitgezeichnet |
 | `fleetmap.py` | gemeinsame Karte für mehrere Einsatzkräfte, robust gegen Hinknien, Kippen und Verdecken |
+| `floorplan.py` | erkennt Wände, kurze Kanten und Durchgänge in der Karte; Grundriss als PNG, SVG und JSON |
 | `fleet_sim.py` | testet `fleetmap.py`, indem mehrere Aufnahmen gleichzeitig als Einsatzkräfte abgespielt werden |
+| `fleet_server.py` | Server: nimmt Scans per HTTP an, führt die gemeinsame Karte, liefert Zustand und Karte |
+| `fleet_client.py` | Sender je Laptop: live vom Lidar oder Wiedergabe einer Aufnahme |
+| `dashboard.html` | Live-Dashboard im Browser (wird vom Server ausgeliefert) |
+| `fleet_engine.py`, `fleet_test.py` | Zwischenschicht Server ↔ Karte; Ende-zu-Ende-Test des Servers |
 
 ![Karte mit Pfad](captures/scan_20261204_211110_map.png)
 
@@ -31,6 +83,12 @@ Für den Zugriff auf den seriellen Port muss der eigene Benutzer in der Gruppe `
 ```bash
 sudo usermod -aG dialout $USER
 ```
+
+### Unter Windows
+
+Den CP210x-Treiber von Silicon Labs installieren (siehe Schnellstart), dann erscheint der Lidar als COM-Port.
+Alle Skripte finden den Port selbst; `--port COM5` gibt ihn vor. Sind mehrere Python-Versionen installiert,
+die mit numpy und scipy über den Launcher wählen, z. B. `py -3.13 rplidar_c1.py info`.
 
 ### Unter WSL2 (Windows)
 
@@ -55,6 +113,9 @@ python3 rplidar_c1.py --replay                # neueste Aufnahme in der Live-Anz
 python3 rplidar_odometry.py                   # Pfad der neuesten Aufnahme berechnen (+ CSV, PNG)
 python3 rplidar_mapview.py                    # Karte + Pfad als Animation (Leertaste = Pause, r = neu)
 python3 rplidar_mapview.py captures/scan_X.csv --save     # dasselbe als GIF + Endbild
+python3 floorplan.py captures/scan_X.csv --align --snap   # Grundriss mit Wänden (PNG, SVG, JSON)
+python3 fleet_sim.py                          # Simulation mit drei Einsatzkräften
+python3 fleet_test.py                         # Ende-zu-Ende-Test des Servers (ca. 40 s)
 ```
 
 Alle Skripte haben `--help`.
@@ -103,9 +164,11 @@ Gegen Ende wurde der Lidar auf den Boden gelegt; die tiefere Messebene ist ein T
 `fleetmap.py` baut aus den Scans mehrerer Lidars eine gemeinsame 2D-Karte:
 
 - **Pro Einsatzkraft** läuft eine lokale Odometrie (kurzfristig genau). Zusätzlich wird jeder Scan gegen die gemeinsame Karte ausgerichtet und korrigiert die Drift.
-- **Einordnung neuer Kräfte** ohne bekannten Startpunkt: Grob-zu-fein-Suche der lokalen Teilkarte in der gemeinsamen Karte (Wahrscheinlichkeitsfeld über Richtung × Verschiebung, dann ICP). Akzeptiert wird nur ein eindeutiger Treffer.
-- **Wahrscheinlichkeitskarte (Log-Odds):** Eine Wand braucht mindestens 2 Treffer, eine bestätigte Wand wird erst nach etwa 6 Durchsichten gelöscht.
-- **Torwächter:** Nur Scans, die gut zur Karte passen, nicht unplausibel springen und denen 3 gute Scans vorausgingen, werden eingetragen. Schlechte Scans (Hinknien, Kippen, Verdecken) laufen nur mit Vorhersage weiter.
+- **Einordnung neuer Kräfte** ohne bekannten Startpunkt: Die lokale Teilkarte wird in der gemeinsamen Karte gesucht. Je Drehwinkel bewertet eine FFT-Korrelation mit dem Wahrscheinlichkeitsfeld der Karte alle Verschiebungen auf einmal, die besten Kandidaten verfeinert ICP. Akzeptiert wird nur ein eindeutiger Treffer. Auf der Gebäudekarte dauert das ca. 0,2 s.
+- **Wahrscheinlichkeitskarte (Log-Odds):** Eine Wand braucht mindestens 2 Treffer, eine bestätigte Wand wird erst nach etwa 6 Durchsichten gelöscht. Jede Zelle merkt sich die mittlere Lage ihrer Treffer, Wände liegen dadurch als dünne Linien vor statt als 5-cm-Treppen.
+- **Odometrie als schwache Vorgabe:** Beim Ausrichten zählt die Vorhersage als schwache Messung. Wo die Karte nichts festlegt (längs eines glatten Flurs), gleitet die Position dadurch nicht.
+- **Torwächter:** Nur Scans, die gut zur Karte passen, nicht unplausibel springen und denen 3 gute Scans vorausgingen, werden eingetragen. Bewertet wird, was die Karte erklären kann: Punkte in unbekanntem Gebiet zählen neutral (Erkunden neuer Räume), Punkte in als frei beobachtetem Raum sprechen gegen den Scan (Hinknien, Kippen). Gemessen: Hinknien höchstens 0,41, Erkunden mindestens 0,65, Schwelle 0,5.
+- **Lücken im Datenstrom:** Fallen Scans aus (Netz, Auslastung), wachsen Fangbereich und Tore mit der Länge der Lücke. Im Test mit 3 s Ausfall alle 5 s bleiben beide Einsatzkräfte verfolgt (ca. 2 cm mittlerer Fehler).
 - **Wiederfinden:** Nach 0,5 s ohne passenden Scan Suche im Umkreis der letzten sicheren Position, nach 3 s komplette Neu-Einordnung.
 - **Andere Einsatzkräfte** werden aus den Scans ausmaskiert.
 
@@ -113,13 +176,43 @@ Gegen Ende wurde der Lidar auf den Boden gelegt; die tiefere Messebene ist ein T
 
 | | mit Schutz | ohne Schutz |
 |---|---|---|
-| Karte nach dem Hinknien (gegen Lauf ohne Hinknien) | ca. 10–20 Geister-/verlorene Wand-Zellen von ca. 3100 | ca. 1300 Geister- und 750 verlorene Wand-Zellen |
-| A nach dem Hinknien | 0,1 s danach wiedergefunden, danach ca. 2 cm Fehler | Pfad läuft mehrere Meter weg |
-| B (7 m entfernt eingestiegen) | ca. 2 cm Fehler gegen Referenz | ebenso |
+| Karte nach dem Hinknien (gegen Lauf ohne Hinknien) | 3 Geister- und 11 verlorene Wand-Zellen von 2985 | ca. 1400 Geister- und 670 verlorene Wand-Zellen |
+| A nach dem Hinknien | 0,1 s danach wiedergefunden, mittlerer Fehler 1,6 cm | Pfad läuft mehrere Meter weg |
+| B (7 m entfernt eingestiegen) | nach 0,8 s eingeordnet, mittlerer Fehler 1,8 cm | ebenso |
 
 ![Gemeinsame Karte](captures/fleet_sim.png)
 
-Rechenzeit: ca. 25–40 ms pro Scan auf einem Laptop. Bisher läuft alles in einem Prozess, ohne Netzwerk.
+Rechenzeit: ca. 17 ms pro Scan auf einem Laptop, in einem Rechenstrang. Bei zwei Einsatzkräften sind das
+ca. 25 % Auslastung. Die Karte ist auf 100 × 100 m um den Startpunkt der ersten Einsatzkraft begrenzt.
+
+## Grundriss: Wände erkennen
+
+`floorplan.py` sucht in der Karte gerade Linienstücke (Hough-Abstimmung, geführt von der lokalen
+Ausrichtung der Punkte), fügt Stücke auf derselben Geraden zusammen und trennt so Wände von Einrichtung:
+
+- **Wand:** gerades Stück ab 1,2 m
+- **Kurze Kante:** Wandstummel, Pfeiler, Schrankseiten
+- **Durchgang:** Lücke zwischen zwei Wandstücken auf derselben Geraden, die als frei beobachtet wurde
+- **Einrichtung / Sonstiges:** alles Übrige
+
+„Wand" heißt dabei nur „langes gerades Stück": Ein 2 m langer Schrank lässt sich so nicht von einer Wand
+unterscheiden. Die Wände werden in `rplidar_c1.py`, `rplidar_mapview.py`, `fleet_sim.py` und im Dashboard
+eingezeichnet. `--align` dreht den Grundriss an die Hauptachsen des Gebäudes, `--snap` richtet Wände exakt daran aus.
+
+Gebäude-Rundgang: 45 Wände mit 121 m Länge, alle an den zwei Hauptachsen ausgerichtet, ein Durchgang.
+
+![Grundriss](captures/scan_20261204_222842_floorplan.png)
+
+Wirkung der Kartenverbesserungen auf demselben Rundgang (vorher = Zellmitten, ohne Vorgabe, altes Tor):
+
+| | vorher | nachher |
+|---|---|---|
+| Wandschärfe (Streuung der Kartenpunkte um ihre Wandlinie) | 2,9 cm | 2,0 cm |
+| früh erkannte Wände, die am Ende am selben Ort liegen | 91 % | 98 % |
+| Verschiebung dieser Wände (95 %) | 3,9 cm | 2,1 cm |
+| Positionssprünge über 25 cm | 2 | 0 |
+
+Der Abstand zwischen Start und Ende des Rundgangs bleibt bei ca. 0,9 m; einen Schleifenschluss gibt es nicht.
 
 ## Datenformat der Aufnahmen
 

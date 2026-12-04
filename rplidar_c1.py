@@ -14,6 +14,7 @@ Punkt nur, wenn spaetere Strahlen in seiner Richtung ein Echo deutlich *dahinter
   gruen = stationaer (neu + alt bestaetigen sich; oder lange belegt und gerade nur verdeckt)
   blau  = Bewegung / neu (ganz neu, oder kurz belegte Spur)
   rot   = verschwunden (nachweislich durchschaut), blendet in 1,5 s aus
+  gelbe Linien = erkannte Waende (lange gerade Stuecke, siehe floorplan.py; abschaltbar mit --no-walls)
 Annahme: der Lidar steht still.
 
 Protokoll: Slamtec RPLIDAR Standard-Protokoll, 460800 Baud 8N1 (C1).
@@ -34,9 +35,29 @@ CMD_GET_INFO, CMD_GET_HEALTH = 0x50, 0x52
 HEALTH = {0: "OK", 1: "Warning", 2: "Error"}
 
 
+def find_port():
+    """Seriellen Port des Lidars suchen (USB-Chip CP2102N, 10c4:ea60) - unter Windows COMx,
+    unter Linux /dev/ttyUSBx. Ohne Treffer der uebliche Standard des Betriebssystems."""
+    try:
+        from serial.tools import list_ports
+
+        for p in list_ports.comports():
+            if (p.vid, p.pid) == (0x10C4, 0xEA60):
+                return p.device
+    except Exception:
+        pass
+    return "COM3" if os.name == "nt" else "/dev/ttyUSB0"
+
+
 class RPLidarC1:
-    def __init__(self, port="/dev/ttyUSB0", baud=460800, timeout=1.0):
-        self.ser = serial.Serial(port, baud, timeout=timeout)
+    def __init__(self, port=None, baud=460800, timeout=1.0):
+        self.port = port or find_port()
+        try:
+            self.ser = serial.Serial(self.port, baud, timeout=timeout)
+        except serial.SerialException as e:
+            raise SystemExit(f"Lidar an {self.port} nicht erreichbar: {e}\n"
+                             f"Angeschlossen? Unter Windows: Silicon-Labs-CP210x-Treiber installiert? "
+                             f"Anderer Port: --port COM5 bzw. --port /dev/ttyUSB1") from None
         self.ser.dtr = False  # bei manchen Adaptern: DTR low = Motor an
         self._stop = threading.Event()
         self._thread = None
@@ -384,7 +405,7 @@ class LiveMap:
         return xy, np.c_[col, np.ones(len(col))], len(vi), len(ri)
 
 
-def cmd_plot(lidar, max_mm, persist, floor, cell, point_size):
+def cmd_plot(lidar, max_mm, persist, floor, cell, point_size, show_walls=True):
     import numpy as np
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation
@@ -414,6 +435,16 @@ def cmd_plot(lidar, max_mm, persist, floor, cell, point_size):
 
     st = {"live": LiveMap(cell=cell, persist=persist, floor=floor, gone_span=GONE_SPAN), "seq": 0}
     replay = isinstance(lidar, ReplaySource)
+    walls = None
+    if show_walls:  # erkannte Waende als Linien ueber die Karte legen (braucht scipy)
+        try:
+            from floorplan import WallOverlay
+            walls = WallOverlay(ax)
+            old = ax.get_legend()
+            old_handles = getattr(old, "legend_handles", None) or old.legendHandles  # Name je nach matplotlib-Version
+            ax.legend(handles=walls.handles() + list(old_handles), loc="upper right", framealpha=0.6)
+        except ImportError as e:
+            print(f"Wand-Erkennung nicht verfuegbar ({e})")
 
     def on_key(event):  # nur Wiedergabe: Leertaste = Pause, r = von vorn
         if not replay:
@@ -424,6 +455,8 @@ def cmd_plot(lidar, max_mm, persist, floor, cell, point_size):
             lidar.restart()
             st["live"] = LiveMap(cell=cell, persist=persist, floor=floor, gone_span=GONE_SPAN)
             st["seq"] = 0
+            if walls:
+                walls.clear()
 
     fig.canvas.mpl_connect("key_press_event", on_key)
     lidar.start_scan()
@@ -439,6 +472,10 @@ def cmd_plot(lidar, max_mm, persist, floor, cell, point_size):
         sc.set_offsets(xy if len(xy) else np.empty((0, 2)))
         sc.set_facecolors(rgba)
         text = f"{n_ok} Zellen, {n_red} verschwinden - Umdrehung #{st['seq']}"
+        if walls:
+            walls.update(xy[:n_ok], lidar.now())
+            if walls.fp is not None:
+                text += f" - {int(walls.fp.is_wall.sum())} Waende ({walls.fp.wall_length:.0f} m)"
         if replay:
             pos, total = lidar.position()
             state = "PAUSE" if lidar.paused else ("ENDE" if pos >= total else f"x{lidar.speed:g}")
@@ -454,7 +491,7 @@ def main():
     global GONE_SPAN, MISS_NEEDED
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", nargs="?", default="plot", choices=["plot", "info"])
-    ap.add_argument("--port", default="/dev/ttyUSB0")
+    ap.add_argument("--port", default=None, help="serieller Port, z.B. COM5 oder /dev/ttyUSB0 (Standard: automatisch)")
     ap.add_argument("--baud", type=int, default=460800)
     ap.add_argument("--max", type=float, default=4000, help="Plot-Reichweite in mm")
     ap.add_argument("--persist", type=float, default=5.0, help="Sekunden, bis ein nicht mehr getroffener Punkt auf --floor verblasst ist")
@@ -468,6 +505,7 @@ def main():
     ap.add_argument("--replay", nargs="?", const="latest", metavar="CSV",
                     help="Aufnahme von rplidar_capture.py abspielen statt live zu messen (ohne Pfad: neueste)")
     ap.add_argument("--speed", type=float, default=1.0, help="Wiedergabegeschwindigkeit, z.B. 0.5 oder 2")
+    ap.add_argument("--no-walls", action="store_true", help="erkannte Waende nicht als Linien einzeichnen")
     args = ap.parse_args()
 
     GONE_SPAN, MISS_NEEDED = args.gone, max(1, args.miss)
@@ -482,7 +520,8 @@ def main():
     try:
         if args.mode == "info":
             return cmd_info(lidar)
-        cmd_plot(lidar, args.max, max(args.persist, 0.5), min(max(args.floor, 0.0), 1.0), args.cell, args.size)
+        cmd_plot(lidar, args.max, max(args.persist, 0.5), min(max(args.floor, 0.0), 1.0), args.cell, args.size,
+                 show_walls=not args.no_walls)
     except KeyboardInterrupt:
         pass
     finally:

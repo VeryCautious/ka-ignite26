@@ -52,7 +52,7 @@ def capture(port, baud, out_dir, note, duration):
         "device": "Slamtec RPLIDAR C1",
         "info": info,
         "health": {"status": status, "error_code": err},
-        "port": port,
+        "port": lidar.port,
         "baud": baud,
         "note": note,
         "columns": COLUMNS,
@@ -248,7 +248,7 @@ def iter_revolutions(data, with_no_echo=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--port", default="/dev/ttyUSB0")
+    ap.add_argument("--port", default=None, help="serieller Port, z.B. COM5 oder /dev/ttyUSB0 (Standard: automatisch)")
     ap.add_argument("--baud", type=int, default=460800)
     ap.add_argument("--out", default="captures", help="Zielordner")
     ap.add_argument("--note", default="", help="Freitext-Notiz, landet in der JSON-Datei")
