@@ -1,0 +1,31 @@
+{
+  "device": "Slamtec RPLIDAR C1",
+  "info": {
+    "model": 65,
+    "firmware": "1.02",
+    "hardware": 18
+  },
+  "health": {
+    "status": "OK",
+    "error_code": 0
+  },
+  "port": "/dev/ttyUSB0",
+  "baud": 460800,
+  "note": "Ich laufe mit dem LIDAR durch den Raum",
+  "columns": [
+    "t",
+    "rev",
+    "angle_deg",
+    "dist_mm",
+    "quality",
+    "start"
+  ],
+  "start_unix": 1796415070.535047,
+  "start_local": "2026-12-04T21:11:10",
+  "end_unix": 1796415095.6751606,
+  "duration_s": 25.065,
+  "end_reason": "--duration 25 s erreicht",
+  "revolutions": 253,
+  "measurements": 127937,
+  "measurements_with_echo": 100867
+}
