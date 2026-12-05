@@ -3,3 +3,4 @@ __pycache__/
 # Funk-Aufnahmen (fleet/comms/hub.py, COMMS.md)
 /comms/
 /models/
+.venv
