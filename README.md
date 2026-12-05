@@ -67,7 +67,10 @@ Aufbau, Schnittstellen und Koordinaten: [ARCHITECTURE.md](ARCHITECTURE.md).
 | Karten-Engines des Servers | `fleet_server.py --engines 2d,3d` (Standard) | [SERVER.md](SERVER.md) |
 | Simulation | Welten `office`, `house`, `warehouse`, `capture`; Lidar-Modell an echten C1-Aufnahmen kalibriert | [SIM.md](SIM.md) |
 | 3D | Lidar auf Zwei-Motor-Halterung (Schwenken/Kippen), Voxel-Punktwolke, Arduino-Vorlage, Motorprotokoll | [HARDWARE_3D.md](HARDWARE_3D.md) |
-| Funk | `--mic` am Sender (Sprechtaste F oder `--vox`), Funksprüche im Dashboard, optional Transkription (`--transcriber`) | [COMMS.md](COMMS.md) |
+| Lidar von Hand kippen | `fleet_client.py hand3d` – Kippwinkel aus den Scans selbst geschätzt (am besten mit festem Drehpunkt) | [HAND3D.md](HAND3D.md) |
+| 3D-Modell | Engine `recon3d` (`--engines 2d,3d,recon3d`): 3D-Lokalisierung, Freiraum, Flächen/Türen, OBJ/PLY-Export; Empfehlungen zur Halterung | [RECON3D.md](RECON3D.md) |
+| Funk | `--mic` am Sender (Sprechtaste F oder `--vox`), Funksprüche im Dashboard, Offline-Transkription (empfohlen `--transcriber whisper`) | [COMMS.md](COMMS.md) |
+| Raspberry Pi als Sender | `sudo bash tools/pi_setup.sh` richtet Pakete, Repo und Python-Umgebung ein | `tools/pi_setup.sh` |
 
 Das Dashboard schaltet zwischen **2D-Lage** und **3D-Raum** um (in 3D mit der 2D-Lage halbtransparent darunter),
 kennzeichnet simulierte Kräfte unübersehbar und zeigt in der Simulation auf Wunsch die wahre Position.
@@ -94,9 +97,10 @@ verloren). Ein Lauf mit mehreren echten Lidars auf mehreren Laptops steht noch a
 | `dashboard.html` | Live-Dashboard im Browser (wird vom Server ausgeliefert) |
 | `fleet/` | austauschbare Module: Quellen, Engines, Protokoll, Kinematik, Simulation, Funk (siehe [ARCHITECTURE.md](ARCHITECTURE.md)) |
 | `fleet_engine.py`, `fleet_test.py` | Kompatibilitäts-Hülle (alte Engine-Schnittstelle); Ende-zu-Ende-Test des Servers |
-| `test_sim.py`, `test_3d.py`, `test_comms.py` | Tests für Simulation, 3D-Modul und Funk (ohne Hardware) |
+| `test_sim.py`, `test_3d.py`, `test_comms.py`, `test_hand3d.py`, `test_recon3d.py` | Tests für Simulation, 3D-Modul, Funk, Handkippen und 3D-Rekonstruktion (ohne Hardware) |
 | `dashboard_mock.py` | Entwicklungsserver mit Beispieldaten für das Dashboard |
 | `worlds/`, `tools/gen_worlds.py` | simulierte Gebäude (JSON) und ihr Generator |
+| `tools/pi_setup.sh` | Raspberry Pi als Sender einrichten (Lidar + Mikrofon) |
 | `firmware/mount3d/` | Arduino-Vorlage für die Zwei-Motor-Halterung (ungetestet) |
 
 ![Karte mit Pfad](captures/scan_20261204_211110_map.png)

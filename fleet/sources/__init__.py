@@ -13,6 +13,7 @@ SOURCES = {
     "replay": "fleet.sources.replay:ReplaySource",   # Aufnahme in Echtzeit abspielen (numpy)
     "sim":    "fleet.sources.sim:SimSource",         # simulierte Umgebung, 2D (mit --3d: Halterung simuliert)
     "live3d": "fleet.sources.live3d:Live3DSource",   # RPLIDAR C1 auf Zwei-Motor-Halterung (3D)
+    "hand3d": "fleet.sources.hand3d:Hand3DSource",   # RPLIDAR C1 von Hand gekippt, Winkel aus den Scans (3D, numpy)
 }
 
 

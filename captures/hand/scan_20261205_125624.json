@@ -1,0 +1,33 @@
+{
+  "device": "Slamtec RPLIDAR C1",
+  "info": {
+    "model": 65,
+    "firmware": "1.02",
+    "hardware": 18,
+    "serial": "C525E18DC2E699D6C89792F43F86416E"
+  },
+  "health": {
+    "status": "OK",
+    "error_code": 0
+  },
+  "port": "/dev/ttyUSB0",
+  "baud": 460800,
+  "note": "Handkippen",
+  "columns": [
+    "t",
+    "rev",
+    "angle_deg",
+    "dist_mm",
+    "quality",
+    "start"
+  ],
+  "start_unix": 1796471784.4363163,
+  "time_source": "Ankunftszeit (Systemuhr); unter WSL sprunghaft -> load_capture rechnet aus der Messnummer neu",
+  "start_local": "2026-12-05T12:56:24",
+  "end_unix": 1796471814.54446,
+  "duration_s": 30.052,
+  "end_reason": "--duration 30 s erreicht",
+  "revolutions": 281,
+  "measurements": 142105,
+  "measurements_with_echo": 117406
+}

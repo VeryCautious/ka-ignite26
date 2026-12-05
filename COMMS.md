@@ -176,10 +176,29 @@ funktionieren. Alle Backends laufen lokal auf dem Server. Ein Cloud-Backend gibt
 eines ergänzt, macht es zu einer ausdrücklich zu wählenden Option und liest Zugangsdaten nur aus der
 Umgebung, nie aus dem Code.
 
-Stand dieses Rechners (Dezember 2026): `sounddevice`, `vosk`, `faster-whisper` und `openai-whisper`
-sind weder unter WSL noch unter Windows-Python 3.13 installiert. `vosk` und `whisper` sind deshalb
-nur gegen die Schnittstelle implementiert und prüfen beim Laden, ob Paket und Modell vorhanden sind.
-Real getestet ist `windows` (deutscher Erkenner „MS-1031-80-DESK“ vorhanden): `test_comms.py` erzeugt
+**Empfehlung: Whisper `small`.** Auf dem Entwicklungs-Laptop (Windows, Python 3.13, CPU int8) mit echten
+Funksprüchen über das Laptop-Mikrofon verglichen:
+
+| Funkspruch | `windows` | `whisper` small |
+|---|---|---|
+| 7,1 s | „Paketes ist alles andere als ein deutsches Wortshirt dann sollten theoretisch beim Transrapid rauskomme“ | „Okay, das heißt, wenn ich jetzt aber hier ein bisschen Deutsch quatsche, dann sollte theoretisch ein Transkript rauskommen.“ |
+| 2,4 s | „Wilson“ | „Passt!“ |
+| 2,2 s | „UAOK“ | „Hallo.“ |
+
+Whisper `small` braucht 1–2 s je Funkspruch (Modell laden beim Serverstart ~20 s). Einrichtung:
+
+```powershell
+py -3.13 -m pip install faster-whisper
+py -3.13 fleet_server.py --transcriber whisper --transcriber-model small
+```
+
+Beim ersten Start wird das Modell (~470 MB) in den Hugging-Face-Cache geladen; die Windows-Warnung zu
+fehlenden Symlinks ist harmlos (das Modell belegt nur etwas mehr Platz). Danach läuft alles offline.
+
+Ursprünglicher Stand beim Bau des Moduls (Dezember 2026): `sounddevice`, `vosk`, `faster-whisper` und
+`openai-whisper` waren weder unter WSL noch unter Windows-Python 3.13 installiert. `whisper` (faster-whisper)
+ist inzwischen real getestet (siehe oben), `vosk` nur gegen die Schnittstelle; beide prüfen beim Laden, ob
+Paket und Modell vorhanden sind. Ebenfalls real getestet ist `windows` (deutscher Erkenner „MS-1031-80-DESK“ vorhanden): `test_comms.py` erzeugt
 mit der Windows-Stimme „Hedda“ einen deutschen Satz, schickt ihn als Funkspruch und prüft das Transkript.
 
 ## Ablage und Datenschutz

@@ -13,6 +13,7 @@ import importlib
 ENGINES = {
     "2d": "fleet.engines.map2d:Map2DEngine",   # gemeinsame 2D-Karte (fleetmap + floorplan)
     "3d": "fleet.engines.map3d:Map3DEngine",   # 3D-Punktwolke / Voxel aus scan3d
+    "recon3d": "fleet.engines.recon3d:Recon3DEngine",   # 3D-Modell: eigene Pose (3D-ICP), Freiraum, Struktur
 }
 DEFAULT_ENGINES = "2d,3d"
 
