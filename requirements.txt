@@ -5,3 +5,4 @@ matplotlib
 pillow
 # Nur Sender (fleet_client.py live): pyserial genuegt.
 # Server (fleet_server.py): pyserial, numpy, scipy.
+# Optional Funk (COMMS.md): Sender mit Mikrofon: sounddevice. Server-Transkription offline: vosk oder faster-whisper.

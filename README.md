@@ -5,7 +5,7 @@ Mehrere Laptops mit je einem Lidar schicken ihre Scans an einen Server. Der baut
 gemeinsame Karte, verfolgt jede Einsatzkraft darin und zeigt alles live im Browser.
 Das serielle Protokoll wird direkt über `pyserial` angesprochen, ein SDK ist nicht nötig.
 
-![Dashboard](captures/dashboard.png)
+![Dashboard](captures/dashboard_sim.png)
 
 ## Schnellstart: mit eigenem Lidar live verbinden
 
@@ -14,7 +14,7 @@ Auf dem Laptop mit dem Lidar (Windows):
 1. **Treiber** für den USB-Chip des Lidars installieren: „CP210x Universal Windows Driver" von Silicon Labs
    (entpacken, Rechtsklick auf `silabser.inf` → Installieren). Der Lidar erscheint danach als COM-Port.
 2. **Python 3** und `pyserial` installieren: `pip install pyserial`. Mehr braucht der Sender nicht.
-3. Dieses Repo holen (`git clone` oder als ZIP). Für den Sender reichen `fleet_client.py` und `rplidar_c1.py`.
+3. Dieses Repo holen (`git clone` oder als ZIP). Für den Sender reichen `fleet_client.py`, `rplidar_c1.py` und der Ordner `fleet/`.
 4. Ins **selbe Netz** wie der Server gehen (am besten ein Handy- oder Windows-Hotspot, Veranstaltungs-WLANs
    trennen die Geräte oft voneinander).
 5. Sender starten, mit eigenem Namen und der Adresse des Servers:
@@ -42,10 +42,40 @@ python fleet_client.py replay captures\scan_20261204_211110.csv --name Alice
 python fleet_client.py replay captures\scan_20261204_211110.csv --name Bob --start 11.5
 ```
 
+Ohne Lidar und ohne Aufnahme: simulierte Einsatzkräfte in einem simulierten Gebäude (siehe [SIM.md](SIM.md)):
+
+```powershell
+python fleet_client.py sim --name S1 --world office                    # läuft selbst (Autopilot)
+python fleet_client.py sim --name S2 --world office --control manual   # mit W/A/S/D steuern
+python fleet_client.py sim --name S3 --world office --3d --control manual   # simulierte Kipp-Halterung
+```
+
+Mit Kipp-Halterung (`--3d`) die Kraft vorerst stehen lassen: Im Gehen verliert die Lokalisierung beim
+ständigen Kippen noch ihre Position. Daran wird gearbeitet.
+
 Protokoll, Zustandsformat, Netzwerk-Hinweise und Dashboard-Bedienung stehen in [SERVER.md](SERVER.md).
 
+## Module
+
+Sender und Server sind aus austauschbaren Modulen aufgebaut: eine neue Datenquelle oder Karten-Engine ist
+eine neue Datei plus ein Eintrag in der Registry, `fleet_client.py` und `fleet_server.py` bleiben unverändert.
+Aufbau, Schnittstellen und Koordinaten: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+| Bereich | Aufruf | Doku |
+|---|---|---|
+| Quellen des Senders | `fleet_client.py live` (Lidar), `replay` (Aufnahme), `sim` (Simulation), `live3d` (Lidar auf Zwei-Motor-Halterung) | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Karten-Engines des Servers | `fleet_server.py --engines 2d,3d` (Standard) | [SERVER.md](SERVER.md) |
+| Simulation | Welten `office`, `house`, `warehouse`, `capture`; Lidar-Modell an echten C1-Aufnahmen kalibriert | [SIM.md](SIM.md) |
+| 3D | Lidar auf Zwei-Motor-Halterung (Schwenken/Kippen), Voxel-Punktwolke, Arduino-Vorlage, Motorprotokoll | [HARDWARE_3D.md](HARDWARE_3D.md) |
+| Funk | `--mic` am Sender (Sprechtaste F oder `--vox`), Funksprüche im Dashboard, optional Transkription (`--transcriber`) | [COMMS.md](COMMS.md) |
+
+Das Dashboard schaltet zwischen **2D-Lage** und **3D-Raum** um (in 3D mit der 2D-Lage halbtransparent darunter),
+kennzeichnet simulierte Kräfte unübersehbar und zeigt in der Simulation auf Wunsch die wahre Position.
+
+![3D-Raum](captures/demo_3d.png)
+
 Stand der Tests: Server, Sender und Dashboard sind mit abgespielten Aufnahmen geprüft (`fleet_test.py`,
-16 Prüfungen) und mit einem echten, stillstehenden Lidar unter Windows (101 Umdrehungen in 12 s, keine
+27 Prüfungen), dazu `test_sim.py`, `test_3d.py` und `test_comms.py` ohne Hardware, und mit einem echten, stillstehenden Lidar unter Windows (101 Umdrehungen in 12 s, keine
 verloren). Ein Lauf mit mehreren echten Lidars auf mehreren Laptops steht noch aus.
 
 ## Übersicht
@@ -62,7 +92,12 @@ verloren). Ein Lauf mit mehreren echten Lidars auf mehreren Laptops steht noch a
 | `fleet_server.py` | Server: nimmt Scans per HTTP an, führt die gemeinsame Karte, liefert Zustand und Karte |
 | `fleet_client.py` | Sender je Laptop: live vom Lidar oder Wiedergabe einer Aufnahme |
 | `dashboard.html` | Live-Dashboard im Browser (wird vom Server ausgeliefert) |
-| `fleet_engine.py`, `fleet_test.py` | Zwischenschicht Server ↔ Karte; Ende-zu-Ende-Test des Servers |
+| `fleet/` | austauschbare Module: Quellen, Engines, Protokoll, Kinematik, Simulation, Funk (siehe [ARCHITECTURE.md](ARCHITECTURE.md)) |
+| `fleet_engine.py`, `fleet_test.py` | Kompatibilitäts-Hülle (alte Engine-Schnittstelle); Ende-zu-Ende-Test des Servers |
+| `test_sim.py`, `test_3d.py`, `test_comms.py` | Tests für Simulation, 3D-Modul und Funk (ohne Hardware) |
+| `dashboard_mock.py` | Entwicklungsserver mit Beispieldaten für das Dashboard |
+| `worlds/`, `tools/gen_worlds.py` | simulierte Gebäude (JSON) und ihr Generator |
+| `firmware/mount3d/` | Arduino-Vorlage für die Zwei-Motor-Halterung (ungetestet) |
 
 ![Karte mit Pfad](captures/scan_20261204_211110_map.png)
 
