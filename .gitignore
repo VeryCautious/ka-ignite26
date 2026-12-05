@@ -4,3 +4,5 @@ __pycache__/
 /comms/
 /models/
 .venv
+# Minecraft-Bruecke: merkt sich den letzten Bau (mc_bridge.py)
+.mc_bridge_state.json
