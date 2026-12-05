@@ -1,235 +1,598 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Einsatzkarte</title>
 <style>
+  /* Dunkles Thema als Standard: Leitstellen arbeiten in gedimmten Räumen an mehreren Monitoren,
+     helle Flächen blenden dort. Die helle Anzeige ist für Laptops im Tageslicht (Einsatzleitwagen, draußen). */
   :root {
     color-scheme: dark;
-    /* Neutraltöne, leicht blau getönt */
     --bg: #0d1116;
-    --surface: #141a21;
-    --surface-2: #1b222b;
-    --border: #28313c;
+    --panel: #141a21;
+    --panel-2: #1b222b;
+    --panel-3: #222a35;
+    --line: #28313c;
+    --line-2: #384350;
     --text: #e7ebf0;
-    --text-2: #9ba6b5;
-    --text-3: #6c7786;
+    --text-2: #a2adbb;
+    --text-3: #75808f;
+    --focus: #6aa9f2;
+    --sel: rgba(51, 140, 237, .14);
+    --sel-line: #4a8fdb;
     /* Karte */
-    --map-free: #1a232e;
-    --map-obstacle: #55657a;
+    --map-bg: #0a0e12;
+    --map-free: #19222c;
+    --map-obstacle: #5a6a7e;
     --map-wall: #e3e9f0;
     --map-edge: #8a98aa;
+    --map-door: rgba(227, 233, 240, .7);
+    --map-grid: rgba(162, 173, 187, .07);
+    --label-bg: rgba(20, 26, 33, .92);
     /* Einsatzkräfte: feste Reihenfolge, nur drei unterscheidbare Farben, danach neutral */
     --agent-1: #338ced;
     --agent-2: #e76624;
     --agent-3: #00a888;
     --agent-other: #aab4c2;
-    /* Status (reserviert, immer mit Symbol und Text) */
-    --good: #0aac23;      --good-text: #7fdc8c;
-    --warning: #fbb315;   --warning-text: #fcc95a;
-    --critical: #dc3c3d;  --critical-text: #f19595;
-    --space: 12px;
+    /* Status: nur hierfür, immer mit Symbol und Text */
+    --good: #0aac23;      --good-text: #7fdc8c;      --good-bg: rgba(10, 172, 35, .15);
+    --warning: #fbb315;   --warning-text: #fcc95a;   --warning-bg: rgba(251, 179, 21, .14);
+    --critical: #dc3c3d;  --critical-text: #f39a9a;  --critical-bg: rgba(220, 60, 61, .17);
+    --neutral-text: #a2adbb; --neutral-bg: rgba(162, 173, 187, .13);
+    /* Simulation: eigener Farbton, kommt sonst nirgends vor */
+    --sim: #6f52d9;
+    --sim-on: #f4f1ff;
+    --sim-text: #c8bbff;
+    --sim-bg: rgba(111, 82, 217, .2);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 8px 24px rgba(0, 0, 0, .3);
   }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #e9edf2;
+    --panel: #ffffff;
+    --panel-2: #f2f4f7;
+    --panel-3: #e6eaf0;
+    --line: #d5dbe3;
+    --line-2: #b9c2ce;
+    --text: #151d27;
+    --text-2: #4b5766;
+    --text-3: #6b7685;
+    --focus: #1f6fd1;
+    --sel: rgba(31, 111, 209, .09);
+    --sel-line: #1f6fd1;
+    --map-bg: #dfe4ea;
+    --map-free: #fbfcfd;
+    --map-obstacle: #8794a4;
+    --map-wall: #18212c;
+    --map-edge: #5a6878;
+    --map-door: rgba(24, 33, 44, .6);
+    --map-grid: rgba(75, 87, 102, .08);
+    --label-bg: rgba(255, 255, 255, .94);
+    --agent-1: #1f74d6;
+    --agent-2: #d4561a;
+    --agent-3: #008c72;
+    --agent-other: #6b7685;
+    --good: #12872a;      --good-text: #136f25;      --good-bg: rgba(18, 135, 42, .12);
+    --warning: #c98a00;   --warning-text: #7f5600;   --warning-bg: rgba(220, 150, 0, .16);
+    --critical: #c62f31;  --critical-text: #a8262a;  --critical-bg: rgba(198, 47, 49, .11);
+    --neutral-text: #4b5766; --neutral-bg: rgba(75, 87, 102, .1);
+    --sim: #5b3fc4;
+    --sim-on: #ffffff;
+    --sim-text: #4a2fae;
+    --sim-bg: rgba(91, 63, 196, .12);
+    --shadow: 0 1px 2px rgba(20, 30, 45, .14), 0 8px 24px rgba(20, 30, 45, .12);
+  }
+
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 400 14px/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
-    display: flex; flex-direction: column;
+    font: 400 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
   }
-  header {
-    display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap;
-    padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface);
-  }
-  h1 { font-size: 18px; line-height: 1.2; margin: 0; font-weight: 600; }
-  h2 { font-size: 13px; line-height: 1.2; margin: 24px 0 12px; font-weight: 600; color: var(--text-2); }
-  h2:first-child { margin-top: 0; }
   .num { font-variant-numeric: tabular-nums; }
-  .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-  .conn svg, .badge svg { width: 12px; height: 12px; flex: none; }
-  .conn.ok { color: var(--good-text); }
-  .conn.lost { color: var(--critical-text); }
-  .head-stats { margin-left: auto; color: var(--text-2); font-size: 13px; display: flex; gap: 20px; flex-wrap: wrap; }
-  .head-stats b { color: var(--text); font-weight: 400; }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .ico { width: 12px; height: 12px; flex: none; }
 
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
-  .map { position: relative; min-height: 320px; overflow: hidden; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-  canvas.dragging { cursor: grabbing; }
-  .map-tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center; }
-  button {
-    font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
-    border-radius: 6px; padding: 6px 14px; cursor: pointer;
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px;
+    background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; cursor: pointer;
+    font-size: 13px; white-space: nowrap;
   }
-  button:hover { border-color: var(--text-3); }
-  button:focus-visible { outline: 2px solid var(--agent-1); outline-offset: 2px; }
-  .follow-note { font-size: 13px; color: var(--text-2); background: rgba(13, 17, 22, .8); padding: 4px 10px; border-radius: 6px; }
-  .legend, .scale {
-    position: absolute; bottom: 12px; background: rgba(13, 17, 22, .82); border: 1px solid var(--border);
-    border-radius: 6px; font-size: 12px; color: var(--text-2);
+  .btn:hover { background: var(--panel-3); }
+
+  /* ---------- Kopfzeile ---------- */
+  .top {
+    display: flex; align-items: center; gap: 28px; flex-wrap: wrap;
+    padding: 8px 20px; min-height: 60px; background: var(--panel); border-bottom: 1px solid var(--line);
   }
-  .legend { left: 12px; padding: 8px 12px; display: grid; grid-template-columns: auto auto; gap: 4px 10px; align-items: center; }
+  .brand { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  .brand span { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  .kpis { display: flex; gap: 28px; margin: 0; }
+  .kpi { display: flex; flex-direction: column; line-height: 1.2; }
+  .kpi dt { font-size: 12px; color: var(--text-3); }
+  .kpi dd { margin: 3px 0 0; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi dd small { font-size: 12px; font-weight: 400; color: var(--text-3); margin-left: 6px; }
+  .summary { display: flex; gap: 6px; flex-wrap: wrap; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+  .conn { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 10px; border-radius: 6px; }
+  .conn.ok { color: var(--good-text); }
+  .conn.stale { color: var(--warning-text); background: var(--warning-bg); }
+  .conn.lost { color: var(--critical-text); background: var(--critical-bg); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1;
+    padding: 5px 9px; border-radius: 5px; white-space: nowrap;
+  }
+  .badge.good { background: var(--good-bg); color: var(--good-text); }
+  .badge.warning { background: var(--warning-bg); color: var(--warning-text); }
+  .badge.critical { background: var(--critical-bg); color: var(--critical-text); }
+  .badge.neutral { background: var(--neutral-bg); color: var(--neutral-text); }
+  .tag-sim {
+    display: inline-block; font-size: 11px; font-weight: 700; line-height: 1; letter-spacing: .04em;
+    padding: 4px 6px; border-radius: 4px; background: var(--sim); color: var(--sim-on);
+  }
+
+  /* ---------- Simulationsbanner ---------- */
+  .simbar {
+    display: flex; align-items: center; gap: 14px; padding: 8px 20px; flex-wrap: wrap;
+    background: var(--sim); color: var(--sim-on); font-size: 14px;
+  }
+  .simbar strong { font-size: 14px; font-weight: 700; letter-spacing: .04em; padding: 3px 10px; border: 1.5px solid var(--sim-on); border-radius: 4px; }
+  .simbar span { line-height: 1.4; }
+
+  /* ---------- Hauptbereich ---------- */
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 27vw, 440px); }
+  .mapwrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .toolbar {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 16px; min-height: 52px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .tabs { display: inline-flex; padding: 3px; gap: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  .tab {
+    height: 32px; padding: 0 18px; border: 0; border-radius: 5px; background: transparent; cursor: pointer;
+    font-size: 14px; font-weight: 600; color: var(--text-2);
+  }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { background: var(--panel-3); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+  .tab[aria-disabled="true"] { color: var(--text-3); cursor: not-allowed; font-weight: 400; }
+  .tb-note { font-size: 13px; color: var(--text-3); max-width: 46ch; line-height: 1.35; }
+  .tools { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; padding: 0 4px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--sim); margin: 0; }
+  .range { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
+  .range input { width: 120px; accent-color: var(--focus); }
+  .range output { min-width: 7ch; color: var(--text-2); }
+
+  .stage { position: relative; flex: 1; min-height: 320px; overflow: hidden; background: var(--map-bg); }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #map { cursor: grab; }
+  #map.dragging, #gl3d.dragging { cursor: grabbing; }
+  #gl3d { cursor: move; }
+  .stage canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+  .simframe { position: absolute; inset: 0; border: 3px solid var(--sim); pointer-events: none; }
+  .simframe span {
+    position: absolute; top: 0; right: 0; background: var(--sim); color: var(--sim-on);
+    font-size: 12px; font-weight: 700; letter-spacing: .05em; padding: 3px 10px 5px 12px; border-bottom-left-radius: 6px;
+  }
+  .overlay {
+    position: absolute; background: var(--label-bg); border: 1px solid var(--line); border-radius: 6px;
+    font-size: 12px; color: var(--text-2); box-shadow: var(--shadow);
+  }
+  .follow { top: 14px; left: 14px; display: flex; align-items: center; gap: 12px; padding: 5px 6px 5px 12px; font-size: 13px; color: var(--text); }
+  .follow .btn { height: 28px; padding: 0 10px; }
+  .legend { left: 14px; bottom: 14px; padding: 10px 12px; display: grid; grid-template-columns: 26px auto; gap: 5px 10px; align-items: center; }
   .legend i { display: block; width: 26px; }
-  .legend .l-wall { border-top: 3px solid var(--map-wall); }
-  .legend .l-edge { border-top: 2px solid var(--map-edge); }
-  .legend .l-doorway { height: 3px; background: repeating-linear-gradient(90deg, var(--map-wall) 0 5px, transparent 5px 9px); opacity: .7; }
-  .legend .l-obst { width: 8px; height: 8px; background: var(--map-obstacle); margin-left: 9px; }
-  .legend .l-free { width: 26px; height: 10px; background: var(--map-free); border: 1px solid var(--border); }
-  .scale { right: 12px; padding: 6px 10px 8px; text-align: center; }
-  .scale i { display: block; height: 6px; border: 1px solid var(--text-2); border-top: 0; margin-top: 2px; }
-  .tooltip {
-    position: absolute; pointer-events: none; background: var(--surface-2); border: 1px solid var(--border);
-    border-radius: 6px; padding: 8px 12px; font-size: 13px; white-space: nowrap; display: none;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+  .l-wall { border-top: 3px solid var(--map-wall); }
+  .l-edge { border-top: 2px solid var(--map-edge); }
+  .l-door { height: 3px; background: repeating-linear-gradient(90deg, var(--map-wall) 0 5px, transparent 5px 9px); opacity: .7; }
+  .l-obst { width: 8px !important; height: 8px; background: var(--map-obstacle); margin-left: 9px; }
+  .l-free { height: 12px; background: var(--map-free); border: 1px solid var(--line-2); }
+  .l-unknown { height: 12px; background: var(--map-bg); border: 1px solid var(--line-2); }
+  .l-truth { height: 12px; position: relative; }
+  .l-truth::before { content: ""; position: absolute; left: 0; top: 5px; width: 15px; border-top: 1.5px dashed var(--text-2); }
+  .l-truth::after { content: ""; position: absolute; right: 0; top: 0; width: 10px; height: 10px; border: 1.5px dashed var(--text-2); border-radius: 50%; }
+  .scale { right: 14px; bottom: 14px; padding: 6px 10px 8px; text-align: center; }
+  .scale i { display: block; height: 6px; border: 1.5px solid var(--text-2); border-top: 0; margin-top: 3px; }
+  .legend3d { left: 14px; bottom: 14px; padding: 10px 12px 10px; width: 236px; }
+  .legend3d .lg-title { color: var(--text); font-size: 12px; margin-bottom: 6px; }
+  .legend3d canvas { position: static; width: 100%; height: 12px; border-radius: 2px; }
+  .legend3d .ticks { position: relative; height: 16px; margin-top: 2px; }
+  .legend3d .ticks span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .legend3d .lg-grid { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+  .legend3d .lg-grid i { display: block; width: 26px; height: 12px; border: 1px solid var(--line-2);
+    background: linear-gradient(90deg, transparent 12px, var(--text-3) 12px 13px, transparent 13px); }
+  .legend3d .lg-grid i.lg-walls { background: var(--map-free); border: 2px solid var(--map-wall); opacity: .75; }
+  #layer2d { accent-color: var(--focus); }
+  .info3d { right: 14px; bottom: 14px; padding: 8px 12px; max-width: 300px; line-height: 1.45; }
+  .info3d b { color: var(--text); font-weight: 600; }
+  .label3d {
+    position: absolute; pointer-events: none; transform: translate(12px, -50%); display: flex; align-items: center; gap: 6px;
+    background: var(--label-bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; font-size: 13px; font-weight: 600;
+    white-space: nowrap;
   }
-  .tooltip strong { font-weight: 600; }
-  .tooltip span { color: var(--text-2); }
-  .empty {
-    position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px;
-  }
-  .empty > div { max-width: 520px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 24px; }
-  .empty h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.2; font-weight: 600; }
+  .label3d .st { font-weight: 400; }
+  .label3d .st.critical { color: var(--critical-text); } .label3d .st.warning { color: var(--warning-text); } .label3d .st.neutral { color: var(--text-2); }
+  .tooltip { position: absolute; pointer-events: none; padding: 9px 12px; font-size: 13px; white-space: nowrap; color: var(--text-2); line-height: 1.55; }
+  .tooltip strong { color: var(--text); font-weight: 600; }
+  .tooltip b { color: var(--text); font-weight: 400; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .empty > div { max-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 24px 28px; box-shadow: var(--shadow); }
+  .empty h3 { margin: 0 0 8px; font-size: 17px; line-height: 1.2; font-weight: 600; }
   .empty p { margin: 0 0 12px; color: var(--text-2); }
   .empty code {
-    display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px;
-    margin-bottom: 12px; font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--text); overflow-wrap: anywhere;
+    display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+    margin-bottom: 12px; font: 13px/1.5 ui-monospace, Consolas, "Cascadia Mono", monospace; color: var(--text); overflow-wrap: anywhere;
   }
+  .empty .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .loading { top: 14px; right: 14px; padding: 6px 12px; font-size: 13px; }
 
-  aside { border-left: 1px solid var(--border); background: var(--surface); padding: 20px; overflow-y: auto; min-height: 0; }
-  .agent {
-    display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; border-radius: 8px;
-    background: var(--surface-2);
+  /* ---------- Seitenleiste ---------- */
+  aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; padding: 18px 16px 10px; }
+  .sec-head h2 { margin: 0; font-size: 15px; line-height: 1.2; font-weight: 600; }
+  .sec-head span { margin-left: auto; font-size: 13px; color: var(--text-2); }
+  .units { border-bottom: 1px solid var(--line); }
+  #agents { border-top: 1px solid var(--line); }
+  .unit {
+    display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line);
+    padding: 12px 16px 12px; cursor: pointer; line-height: 1.35;
   }
-  .agent[aria-pressed="true"] { border-color: var(--text-2); }
-  .agent-top { display: flex; align-items: center; gap: 8px; }
+  .unit:last-child { border-bottom: 0; }
+  .unit:hover { background: var(--panel-2); }
+  .unit[aria-pressed="true"] { background: var(--sel); outline: 1px solid var(--sel-line); outline-offset: -1px; }
+  .unit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .u-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .chip { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-  .agent-name { font-size: 15px; font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
-  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 9px; border-radius: 10px; white-space: nowrap; }
-  .badge.good { background: rgba(10, 172, 35, .16); color: var(--good-text); }
-  .badge.warning { background: rgba(251, 179, 21, .15); color: var(--warning-text); }
-  .badge.critical { background: rgba(220, 60, 61, .18); color: var(--critical-text); }
-  .badge.neutral { background: rgba(155, 166, 181, .14); color: var(--text-2); }
-  .agent dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0 0; font-size: 13px; }
-  .agent dt { color: var(--text-2); }
-  .agent dd { margin: 0; text-align: right; }
-  .hint { color: var(--text-3); font-size: 12px; margin: 4px 0 0; }
-  .none { color: var(--text-2); font-size: 13px; margin: 0; }
-  #events { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-  #events li { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 4px 0; border-top: 1px solid var(--border); }
-  #events li:first-child { border-top: 0; }
-  #events time { color: var(--text-3); }
-  .server { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; font-size: 13px; }
-  .server dt { color: var(--text-2); }
-  .server dd { margin: 0; text-align: right; }
+  .u-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .u-head .badge { margin-left: auto; }
+  .u-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 1px 14px; margin-top: 9px; }
+  .u-l { font-size: 12px; color: var(--text-3); }
+  .u-v { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .u-r { text-align: right; }
+  .u-v.critical { color: var(--critical-text); font-weight: 600; }
+  .u-v .ax { color: var(--text-3); }
+  .u-truth { display: flex; align-items: baseline; gap: 8px; margin-top: 7px; font-size: 13px; color: var(--sim-text); }
+  .u-truth b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .u-more { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
+  .u-more .k { color: var(--text-2); }
+  .u-more .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .u-follow { font-size: 12px; color: var(--sel-line); font-weight: 600; }
+  .hint, .none { color: var(--text-3); font-size: 13px; margin: 0; padding: 10px 16px 14px; }
 
-  @media (max-width: 900px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 60vh auto; }
-    aside { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
-    body { height: auto; min-height: 100%; }
+  .log { flex: 1 1 0; display: flex; flex-direction: column; min-height: 200px; border-bottom: 1px solid var(--line); }
+  #events { list-style: none; margin: 0; padding: 0; font-size: 13px; overflow-y: auto; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+  details.tech { flex: none; }
+  #events li { display: grid; grid-template-columns: 64px 14px 1fr; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--line); align-items: baseline; }
+  #events time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+  #events .ev-ico { align-self: center; display: flex; }
+  #events li.critical .ev-ico { color: var(--critical-text); } #events li.warning .ev-ico { color: var(--warning-text); }
+  #events li.good .ev-ico { color: var(--good-text); }
+
+  details.tech summary { padding: 14px 16px; cursor: pointer; font-size: 14px; color: var(--text-2); list-style-position: inside; }
+  details.tech summary:hover { color: var(--text); }
+  details.tech[open] summary { color: var(--text); font-weight: 600; }
+  .techlist { display: grid; grid-template-columns: 1fr auto; gap: 3px 14px; margin: 0; padding: 0 16px 18px; font-size: 13px; }
+  .techlist dt { color: var(--text-2); }
+  .techlist dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .techlist .sub { grid-column: 1 / -1; color: var(--text-3); font-size: 12px; margin-top: 10px; padding-bottom: 2px; border-bottom: 1px solid var(--line); }
+
+  @media (max-width: 1280px) {
+    .brand span { display: none; }
+    .top { gap: 20px; }
+    .kpis { gap: 20px; }
   }
+  @media (max-width: 1100px) {
+    body { overflow: auto; height: auto; min-height: 100%; }
+    main { grid-template-columns: 1fr; grid-template-rows: auto auto; }
+    .mapwrap { height: 64vh; min-height: 420px; }
+    aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+    .log { flex: none; }
+    #events { max-height: 340px; flex: none; }
+    #funk { max-height: 420px; flex: none; }
+  }
+  @media (max-width: 640px) {
+    .top { padding: 8px 16px; }
+    .kpi dd { font-size: 16px; }
+    .toolbar { padding: 8px 12px; }
+    .legend, .legend3d { display: none; }
+  }
+  /* ---------- Funk ---------- */
+  .btn[aria-pressed="true"] { background: var(--sel); border-color: var(--sel-line); }
+  .btn .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+  .btn[aria-pressed="true"] .lamp { background: var(--good); box-shadow: 0 0 0 3px var(--good-bg); }
+  .speak {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1;
+    padding: 4px 9px 4px 7px; border-radius: 5px; background: var(--panel-3); color: var(--text); white-space: nowrap;
+  }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .bars i { display: block; width: 3px; height: 12px; border-radius: 1px; background: currentColor; transform-origin: 50% 100%; animation: bar .9s ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay: -.3s; } .bars i:nth-child(3) { animation-delay: -.6s; }
+  @keyframes bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+  .log-head { padding: 12px 16px 10px; }
+  .ltabs { display: inline-flex; padding: 3px; gap: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  .ltab {
+    display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px; border: 0; border-radius: 5px;
+    background: transparent; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-2);
+  }
+  .ltab:hover { color: var(--text); }
+  .ltab[aria-selected="true"] { background: var(--panel-3); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+  .ltab .cnt { font-size: 12px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .funk-bar { display: flex; align-items: baseline; gap: 12px; padding: 0 16px 10px; font-size: 12px; color: var(--text-3); line-height: 1.4; }
+  .funk-bar .warn { color: var(--warning-text); }
+  #funk { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+  .fk { position: relative; padding: 10px 16px 11px; border-bottom: 1px solid var(--line); }
+  .fk.live { background: var(--panel-2); }
+  .fk-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
+  .fk-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fk-meta { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fk-head .btn, .fk-head .speak { margin-left: auto; }
+  .fk-head .btn { height: 28px; padding: 0 12px; gap: 6px; }
+  .fk-text { margin: 5px 0 0 20px; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+  .fk-text.muted { color: var(--text-3); }
+  .fk-flag { color: var(--warning-text); }
+  .fk-prog { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--focus); }
+  .funk-empty { padding: 4px 16px 16px; }
+  .funk-empty p { margin: 0 0 10px; color: var(--text-2); font-size: 13px; }
+  .funk-empty code {
+    display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+    font: 12px/1.5 ui-monospace, Consolas, "Cascadia Mono", monospace; color: var(--text); overflow-wrap: anywhere;
+  }
+  #events .ev-ico.funk { color: var(--text-2); }
+  #events li.funk-text span:last-child { color: var(--text); }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .bars i { animation: none; transform: scaleY(.8); } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Einsatzkarte</h1>
-  <span id="conn" class="conn lost" role="status"></span>
-  <div class="head-stats">
-    <span>Einsatzkräfte <b class="num" id="hs-agents">0</b></span>
-    <span>Wände <b class="num" id="hs-walls">0</b></span>
-    <span>Auslastung <b class="num" id="hs-load">–</b></span>
+<header class="top">
+  <div class="brand"><h1>Einsatzkarte</h1><span>Lidar-Lageerfassung im Gebäude</span></div>
+  <dl class="kpis">
+    <div class="kpi"><dt>Einsatzzeit</dt><dd id="k-elapsed">–</dd></div>
+    <div class="kpi"><dt>Uhrzeit</dt><dd id="k-clock">–</dd></div>
+    <div class="kpi"><dt>Kräfte</dt><dd id="k-units">–</dd></div>
+  </dl>
+  <div class="summary" id="k-summary" aria-label="Status der Kräfte"></div>
+  <div class="summary" id="k-funk" aria-label="Funk" aria-live="polite"></div>
+  <div class="top-right">
+    <button id="listen" class="btn" type="button" aria-pressed="false" hidden title="Laufende Funksprüche über die Lautsprecher dieses Rechners hören"><span class="lamp"></span>Funk mithören</button>
+    <span id="conn" class="conn lost" role="status"></span>
+    <button id="theme" class="btn" type="button">Helle Anzeige</button>
   </div>
 </header>
+<div id="simbar" class="simbar" role="status" hidden>
+  <strong>SIMULATION</strong>
+  <span id="simbar-text">Keine Echtdaten.</span>
+</div>
 <main>
-  <section class="map" aria-label="Karte">
-    <canvas id="map" aria-label="Gemeinsame Karte mit den Positionen der Einsatzkräfte"></canvas>
-    <div class="map-tools">
-      <button id="fit" type="button">Ganze Karte zeigen</button>
-      <span id="follow-note" class="follow-note" hidden></span>
+  <section class="mapwrap" aria-label="Lage">
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="Ansicht">
+        <button class="tab" role="tab" id="tab-2d" type="button" aria-selected="true" aria-controls="stage">2D-Lage</button>
+        <button class="tab" role="tab" id="tab-3d" type="button" aria-selected="false" aria-controls="stage" aria-disabled="true" tabindex="-1" aria-describedby="note-3d">3D-Raum</button>
+      </div>
+      <span class="tb-note" id="note-3d">3D nicht verfügbar: der Server betreibt keine 3D-Engine.</span>
+      <div class="tools" id="tools-2d">
+        <label class="check" id="truth-wrap" hidden><input type="checkbox" id="truth"> Wahre Position zeigen (Simulation)</label>
+        <button class="btn" id="fit" type="button">Ganze Karte zeigen</button>
+      </div>
+      <div class="tools" id="tools-3d" hidden>
+        <label class="check" title="Grundriss der 2D-Lage (alle Kräfte) halbtransparent einblenden"><input type="checkbox" id="layer2d" checked> 2D-Lage einblenden</label>
+        <span class="range"><label for="cut">Schnitthöhe</label><input type="range" id="cut" min="0.3" max="3" step="0.1" value="3"><output id="cut-val" for="cut">alles</output></span>
+        <button class="btn" id="top3d" type="button">Draufsicht</button>
+        <button class="btn" id="reset3d" type="button">Ansicht zurücksetzen</button>
+      </div>
     </div>
-    <div class="legend" aria-label="Legende">
-      <i class="l-wall"></i><span>Wand</span>
-      <i class="l-edge"></i><span>Kurze Kante</span>
-      <i class="l-doorway"></i><span>Durchgang</span>
-      <i class="l-obst"></i><span>Hindernis</span>
-      <i class="l-free"></i><span>Abgesucht</span>
-    </div>
-    <div class="scale num" id="scale"><span id="scale-text">5 m</span><i id="scale-bar"></i></div>
-    <div class="tooltip" id="tooltip"></div>
-    <div class="empty" id="empty">
-      <div>
-        <h3>Noch keine Einsatzkraft verbunden</h3>
-        <p>Starte auf einem Laptop mit Lidar den Sender. Auf anderen Laptops muss in der Adresse die IP dieses Rechners stehen, nicht 127.0.0.1.</p>
-        <code id="cmd"></code>
-        <button id="copy" type="button">Befehl kopieren</button>
+    <div class="stage" id="stage">
+      <canvas id="map" tabindex="0" aria-label="2D-Lagekarte. Pfeiltasten verschieben, Plus und Minus zoomen, 0 zeigt die ganze Karte."></canvas>
+      <canvas id="gl3d" tabindex="0" hidden aria-label="3D-Raumbild. Pfeiltasten drehen, mit Umschalttaste verschieben, Plus und Minus zoomen, 0 setzt zurück, D zeigt die Draufsicht."></canvas>
+      <div id="labels3d" hidden></div>
+      <div class="overlay follow" id="follow" hidden><span id="follow-text"></span><button class="btn" id="unfollow" type="button">Folgen beenden</button></div>
+      <div class="overlay legend" id="legend2d" aria-label="Legende">
+        <i class="l-wall"></i><span>Wand</span>
+        <i class="l-edge"></i><span>Kurze Kante</span>
+        <i class="l-door"></i><span>Durchgang</span>
+        <i class="l-obst"></i><span>Hindernis</span>
+        <i class="l-free"></i><span>Abgesucht</span>
+        <i class="l-unknown"></i><span>Unbekannt</span>
+        <i class="l-truth" id="lg-truth-i" hidden></i><span id="lg-truth" hidden>Wahre Position</span>
+      </div>
+      <div class="overlay scale num" id="scale"><span id="scale-text">5 m</span><i id="scale-bar"></i></div>
+      <div class="overlay legend3d" id="legend3d" hidden aria-label="Legende Höhe">
+        <div class="lg-title">Höhe über Boden</div>
+        <canvas id="ramp" width="236" height="12" aria-hidden="true"></canvas>
+        <div class="ticks" id="ramp-ticks"></div>
+        <div class="lg-grid"><i></i><span>Bodenraster 1 m</span></div>
+        <div class="lg-grid" id="lg-layer2d"><i class="lg-walls"></i><span>2D-Lage (Wände, abgesucht)</span></div>
+      </div>
+      <div class="overlay info3d" id="info3d" hidden></div>
+      <div class="overlay loading" id="loading3d" hidden>3D-Daten werden geladen …</div>
+      <div class="overlay tooltip" id="tooltip" hidden></div>
+      <div class="simframe" id="simframe" hidden><span>SIMULATION</span></div>
+      <div class="empty" id="empty" hidden>
+        <div>
+          <h3>Noch keine Einsatzkraft verbunden</h3>
+          <p>Starte auf einem Laptop mit Lidar den Sender. Auf anderen Laptops muss in der Adresse die IP dieses Rechners stehen, nicht 127.0.0.1.</p>
+          <code id="cmd"></code>
+          <p>Zum Üben ohne Lidar lässt sich eine simulierte Kraft starten. Sie wird hier deutlich als Simulation gekennzeichnet.</p>
+          <code id="cmd-sim"></code>
+          <div class="row"><button class="btn" id="copy" type="button">Sender-Befehl kopieren</button></div>
+        </div>
+      </div>
+      <div class="empty" id="empty3d" hidden>
+        <div>
+          <h3 id="empty3d-title">Noch keine 3D-Daten</h3>
+          <p id="empty3d-text">3D-Punkte entstehen nur aus Scans einer Kraft mit 3D-Halterung (zwei Motoren). Sobald eine solche Kraft sendet, baut sich hier das Raumbild auf.</p>
+          <code id="cmd3d"></code>
+          <div class="row"><button class="btn" id="back2d" type="button">Zur 2D-Lage wechseln</button></div>
+        </div>
       </div>
     </div>
   </section>
-  <aside>
-    <h2>Einsatzkräfte</h2>
-    <div id="agents"><p class="none">Noch niemand verbunden.</p></div>
-    <p class="hint" id="agents-hint" hidden>Antippen, um die Karte dieser Einsatzkraft folgen zu lassen.</p>
-    <h2>Ereignisse</h2>
-    <p class="none" id="events-none">Noch keine Ereignisse.</p>
-    <ol id="events"></ol>
-    <h2>Server</h2>
-    <dl class="server num">
-      <dt>Rechenzeit je Scan</dt><dd id="sv-ms">–</dd>
-      <dt>Verworfene Scans</dt><dd id="sv-drop">–</dd>
-      <dt>Wandlänge</dt><dd id="sv-wall">–</dd>
-      <dt>Kartenstand</dt><dd id="sv-map">–</dd>
-    </dl>
+  <aside aria-label="Kräfte und Ereignisse">
+    <section class="units">
+      <div class="sec-head"><h2>Kräfte</h2><span id="units-count" class="num"></span></div>
+      <div id="agents"></div>
+      <p class="none" id="agents-none">Noch niemand verbunden.</p>
+      <p class="hint" id="agents-hint" hidden>Kraft auswählen, um Details zu sehen und die Karte ihr folgen zu lassen.</p>
+    </section>
+    <section class="log">
+      <div class="sec-head log-head">
+        <div class="ltabs" role="tablist" aria-label="Protokoll">
+          <button class="ltab" role="tab" id="ltab-ev" type="button" aria-selected="true" aria-controls="pane-ev">Ereignisprotokoll</button>
+          <button class="ltab" role="tab" id="ltab-funk" type="button" aria-selected="false" aria-controls="pane-funk" tabindex="-1">Funk <span class="cnt" id="funk-count"></span></button>
+        </div>
+      </div>
+      <div class="pane" id="pane-ev" role="tabpanel" aria-labelledby="ltab-ev">
+        <p class="none" id="events-none">Noch keine Ereignisse.</p>
+        <ol id="events" aria-live="polite"></ol>
+      </div>
+      <div class="pane" id="pane-funk" role="tabpanel" aria-labelledby="ltab-funk" hidden>
+        <div class="funk-bar" id="funk-bar"></div>
+        <div class="funk-empty" id="funk-none">
+          <p id="funk-none-text">Noch keine Funksprüche. Eine Kraft funkt, sobald ihr Sender mit Mikrofon läuft (Sprechtaste F oder Sprachaktivierung).</p>
+          <code id="cmd-funk"></code>
+        </div>
+        <ol id="funk" aria-label="Funksprüche, neueste zuerst"></ol>
+      </div>
+    </section>
+    <details class="tech" id="tech">
+      <summary>Technik und Server</summary>
+      <dl class="techlist">
+        <dt>Rechenzeit je Scan</dt><dd id="sv-ms">–</dd>
+        <dt>Auslastung Verarbeitung</dt><dd id="sv-load">–</dd>
+        <dt>Warteschlange</dt><dd id="sv-queue">–</dd>
+        <dt>Verworfene Scans</dt><dd id="sv-drop">–</dd>
+        <dt>Fehler</dt><dd id="sv-err">–</dd>
+        <dt>Serverlaufzeit</dt><dd id="sv-up">–</dd>
+        <dd class="sub">Karte</dd>
+        <dt>Wände, Kanten, Durchgänge</dt><dd id="sv-walls">–</dd>
+        <dt>Wandlänge</dt><dd id="sv-wall">–</dd>
+        <dt>Kartenstand 2D</dt><dd id="sv-map">–</dd>
+        <dt>Kartenstand 3D</dt><dd id="sv-map3d">–</dd>
+        <dt>Engines</dt><dd id="sv-engines">–</dd>
+        <dd class="sub">Simulation</dd>
+        <dt>Ausrichtung zur Karte</dt><dd id="sv-align">–</dd>
+        <dd class="sub">Funk</dd>
+        <dt>Aufnahmen</dt><dd id="sv-funk-save">–</dd>
+        <dt>Spracherkennung</dt><dd id="sv-funk-stt">–</dd>
+        <dt>Funksprüche seit Serverstart</dt><dd id="sv-funk-n">–</dd>
+      </dl>
+    </details>
   </aside>
 </main>
 
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const C = {
-  bg: css("--bg"), surface: css("--surface"), border: css("--border"), text: css("--text"), text2: css("--text-2"),
-  free: css("--map-free"), obstacle: css("--map-obstacle"), wall: css("--map-wall"), edge: css("--map-edge"),
-  agents: [css("--agent-1"), css("--agent-2"), css("--agent-3")], other: css("--agent-other"),
-};
+let C = {};
+function readColors() {
+  C = {
+    bg: css("--map-bg"), panel: css("--panel"), line: css("--line"), text: css("--text"), text2: css("--text-2"),
+    text3: css("--text-3"), free: css("--map-free"), obstacle: css("--map-obstacle"), wall: css("--map-wall"),
+    edge: css("--map-edge"), door: css("--map-door"), grid: css("--map-grid"), labelBg: css("--label-bg"),
+    focus: css("--focus"), sim: css("--sim"), simOn: css("--sim-on"),
+    agents: [css("--agent-1"), css("--agent-2"), css("--agent-3")], other: css("--agent-other"),
+    st: { good: css("--good-text"), warning: css("--warning-text"), critical: css("--critical-text"), neutral: css("--text-2") },
+  };
+}
 const fmt = (v, digits = 1) => {
   const f = 10 ** digits, r = Math.round(v * f) / f || 0;   // "|| 0" verhindert "-0,0"
-  return r.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace("-", "\u2212");
+  return r.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace("-", "−");
 };
+const fmtInt = v => Math.round(v).toLocaleString("de-DE");
+const pad = n => String(n).padStart(2, "0");
+const clock = t => { const d = new Date(t * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const hms = s => { s = Math.max(0, Math.floor(s)); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
+function fmtAge(s) {
+  s = Math.max(0, s || 0);
+  if (s < 10) return `${fmt(s)} s`;
+  if (s < 60) return `${fmt(s, 0)} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${pad(Math.floor(s % 60))} s`;
+  return `${Math.floor(s / 3600)} h ${pad(Math.floor(s / 60) % 60)} min`;
+}
+const esc = t => String(t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const ICON = {
-  good: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  warning: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l5 9.3H1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 4.8v2.6M6 8.9v.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
-  critical: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  neutral: '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/></svg>',
+  good: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warning: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l5 9.3H1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 4.8v2.6M6 8.9v.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  critical: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  neutral: '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 2"/></svg>',
 };
+ICON.radio = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 6.2v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="6" cy="5" r="1.2" fill="currentColor"/><path d="M3.6 2.6a3.4 3.4 0 000 4.8M8.4 2.6a3.4 3.4 0 010 4.8M1.8 1a5.8 5.8 0 000 8M10.2 1a5.8 5.8 0 010 8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
+ICON.play = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>';
+ICON.pause = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2h2.2v8H3zM6.8 2H9v8H6.8z" fill="currentColor"/></svg>';
+const BARS = color => `<span class="bars" style="color:${color}" aria-hidden="true"><i></i><i></i><i></i></span>`;
+const SOURCE = { live: "Lidar live", replay: "Aufnahme", sim: "Simulation", live3d: "3D-Halterung" };
 
 // ---------- Zustand ----------
-const agents = new Map();          // name -> {color, trail: [[x, y]], data}
-let mapData = null;                // letzte /api/map-Antwort
-let raster = null;                 // {canvas, x0, yTop, res}
-let mapVersion = -1;
-const view = { cx: 0, cy: 0, scale: 40, auto: true, follow: null };
+const agents = new Map();          // name -> {color, trail: [[x, y]], data, el}
 const events = new Map();
+let state = null;                  // letzter /api/state
+let mapData = null, raster = null, rasterImg = null, mapVersion = -1;
+const view = { cx: 0, cy: 0, scale: 40, auto: true, follow: null };
+let mode = "2d";                   // aktive Ansicht
+let eng3d = null;                  // Engine mit view "3d" (oder null)
+let showTruth = params.get("truth") === "1";
 let needsDraw = true;
+let serverOffset = 0, lastMsg = 0, connected = false;
+let startT = null, startKind = "";
+// Funk (state.comms, /api/comms); ältere Server ohne Funk: comms bleibt null
+let comms = null, commsItems = [], commsVersion = -1, commsLoading = false;
+const speaking = new Map();        // Kraft -> {id, duration_s, recv}
+const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function statusOf(a) {
-  if (!a.online) return { cls: "critical", label: `Kein Signal seit ${fmt(a.age_s ?? 0, 0)} s`, short: "kein Signal" };
-  if (a.state === "VERFOLGT") return { cls: "good", label: "Verfolgt", short: "" };
-  if (a.state === "UNSICHER") return { cls: "warning", label: "Unsicher", short: "unsicher" };
-  return { cls: "neutral", label: "Sucht Position", short: "sucht Position" };
+const isSim = a => a.sim === true || a.source === "sim";
+function sourceOf(a) {
+  if (a.source) return SOURCE[a.source] || a.source;
+  if (a.sim) return "Simulation";
+  if (a.kind === "scan3d") return "3D-Halterung";
+  return "keine Angabe";   // ältere Server melden die Quelle nicht
 }
+function statusOf(a) {
+  if (!a.online) return { cls: "critical", label: "Kein Signal", long: `Kein Signal seit ${fmtAge(a.age_s)}`, short: "kein Signal" };
+  if (a.state === "VERFOLGT") return { cls: "good", label: "Verfolgt", long: "Verfolgt, Position sicher", short: "" };
+  if (a.state === "UNSICHER") return { cls: "warning", label: "Unsicher", long: "Position unsicher", short: "unsicher" };
+  return { cls: "neutral", label: "Wartet", long: "Wartet auf Einordnung in die Karte", short: "wartet" };
+}
+const heading = th => ((-th * 180 / Math.PI % 360) + 360) % 360;   // Grad im Uhrzeigersinn ab +y (Kartennorden)
+
+// ---------- Thema ----------
+function setTheme(t, save) {
+  document.documentElement.dataset.theme = t;
+  $("theme").textContent = t === "dark" ? "Helle Anzeige" : "Dunkle Anzeige";
+  readColors();
+  for (const [i, rec] of [...agents.values()].entries()) rec.color = i < 3 ? C.agents[i] : C.other;
+  recolorRaster();
+  renderSidebar();
+  needsDraw = true; G3.needs = true; drawRamp();
+  if (save) try { localStorage.setItem("einsatzkarte-theme", t); } catch (_) { /* ohne Speicher */ }
+}
+$("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true));
 
 // ---------- Daten vom Server ----------
-function setConn(ok) {
+function setConn(kind, text) {
   const el = $("conn");
-  el.className = "conn " + (ok ? "ok" : "lost");
-  el.innerHTML = (ok ? ICON.good + "Verbunden" : ICON.critical + "Verbindung zum Server getrennt, neuer Versuch läuft");
+  el.className = "conn " + kind;
+  el.innerHTML = (kind === "ok" ? ICON.good : kind === "stale" ? ICON.warning : ICON.critical) + esc(text);
 }
 
 function onState(s) {
+  state = s;
+  lastMsg = Date.now();
+  if (!connected) { connected = true; setConn("ok", "Verbunden"); }
+  if (s.server_time) serverOffset = s.server_time - Date.now() / 1000;
+  s.agents = s.agents || [];
   for (const a of s.agents) {
     let rec = agents.get(a.name);
     if (!rec) {   // Farbe folgt der Einsatzkraft: einmal vergeben, nie neu verteilt
-      rec = { color: agents.size < C.agents.length ? C.agents[agents.size] : C.other, trail: [], data: a };
+      rec = { color: agents.size < 3 ? C.agents[agents.size] : C.other, trail: [], data: a, el: null };
       agents.set(a.name, rec);
     }
     rec.data = a;
@@ -242,9 +605,24 @@ function onState(s) {
     }
   }
   for (const e of s.events || []) events.set(e.id, e);
-  renderSidebar(s);
+  // ?follow=<Name>: Karte folgt von Anfang an dieser Kraft (z. B. eigener Monitor je Trupp)
+  const fp = params.get("follow");
+  if (fp && !onState.followed && agents.has(fp)) { onState.followed = true; view.follow = fp; view.auto = false; view.scale = 45; }
+  // Einsatzbeginn: erstes Ereignis seit Serverstart (meist "verbunden"), sonst Serverstart
+  const first = events.get(1);
+  if (first && first.t) { startT = first.t; startKind = "seit erster Meldung"; }
+  else if (s.uptime_s != null && s.server_time) { startT = s.server_time - s.uptime_s; startKind = "seit Serverstart"; }
+  // Engines (neu); ohne sie bleibt alles wie bisher (nur 2D)
+  const engines = Array.isArray(s.engines) ? s.engines : [];
+  eng3d = engines.find(e => e.view === "3d") || null;
+  update3dAvailability();
+  onComms(s.comms || null, true);   // vor renderSidebar: "spricht" an den Kräften
+  renderSidebar();
+  renderHeader();
+  if (startT && $("k-elapsed").textContent === "–") tick();
   if (s.map && s.map.version !== mapVersion) loadMap();
-  needsDraw = true;
+  if (eng3d && mode === "3d") maybeLoad3d();
+  needsDraw = true; G3.needs = true;
 }
 
 async function loadMap() {
@@ -252,109 +630,245 @@ async function loadMap() {
     const m = await (await fetch("/api/map?points=0", { cache: "no-store" })).json();
     mapVersion = m.version;
     mapData = m;
+    G3.layerDirty = true; G3.needs = true;
+    if (mode === "3d" && G3.ok) {
+      setupGrid(sceneBounds());
+      if (!G3.cam) resetCam();
+      show3dEmpty(G3.n || (G3.layerOn && hasLayer()) ? null : "empty");
+    }
     const r = m.raster;
     if (r && r.width > 0 && r.height > 0) {
       const img = new Image();
-      img.onload = () => {
-        const cv = document.createElement("canvas");
-        cv.width = img.width; cv.height = img.height;
-        const g = cv.getContext("2d");
-        g.drawImage(img, 0, 0);
-        // Server-Palette (frei dunkel, belegt gelb) auf die Farben dieser Seite umsetzen
-        const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data;
-        const free = hexRgb(C.free), obst = hexRgb(C.obstacle);
-        for (let i = 0; i < p.length; i += 4) {
-          if (p[i + 3] === 0) continue;
-          const c = p[i] > 150 ? obst : free;
-          p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2]; p[i + 3] = 255;
-        }
-        g.putImageData(d, 0, 0);
-        raster = { canvas: cv, x0: r.origin[0], yTop: r.origin[1], res: r.res };
-        needsDraw = true;
-      };
+      img.onload = () => { rasterImg = { img, r }; recolorRaster(); };
       img.src = r.url;
     }
     needsDraw = true;
   } catch (e) { /* nächster Versuch beim nächsten Zustand */ }
 }
-const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hexRgb = h => h.startsWith("#") ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : [128, 128, 128];
+function recolorRaster() {
+  if (!rasterImg) return;
+  const { img, r } = rasterImg;
+  const cv = document.createElement("canvas");
+  cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext("2d");
+  g.drawImage(img, 0, 0);
+  // Server-Palette (frei dunkel, belegt gelb) auf die Farben dieser Seite umsetzen
+  const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data;
+  const free = hexRgb(C.free), obst = hexRgb(C.obstacle);
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i + 3] === 0) continue;
+    const c = p[i] > 150 ? obst : free;
+    p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2]; p[i + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  raster = { canvas: cv, x0: r.origin[0], yTop: r.origin[1], res: r.res };
+  needsDraw = true; G3.texDirty = true; G3.needs = true;
+}
 
 function connect() {
   // Normal: laufender Datenstrom. Mit ?poll=1 in der Adresse stattdessen zweimal pro Sekunde abfragen
-  // (falls ein Netz den Datenstrom nicht durchlaesst).
-  if (new URLSearchParams(location.search).has("poll") || !window.EventSource) {
+  // (falls ein Netz den Datenstrom nicht durchlässt).
+  if (params.has("poll") || !window.EventSource) {
     setInterval(() => fetch("/api/state", { cache: "no-store" }).then(r => r.json())
-      .then(s => { setConn(true); onState(s); }).catch(() => setConn(false)), 500);
+      .then(onState).catch(() => lost()), 500);
     return;
   }
   const es = new EventSource("/api/stream?hz=5");
-  es.addEventListener("state", e => { setConn(true); onState(JSON.parse(e.data)); });
-  es.addEventListener("map", () => loadMap());
-  es.onopen = () => setConn(true);
-  es.onerror = () => setConn(false);   // EventSource verbindet sich selbst neu
+  es.addEventListener("state", e => onState(JSON.parse(e.data)));
+  es.addEventListener("map", e => {
+    let m = {};
+    try { m = JSON.parse(e.data || "{}"); } catch (_) { /* alte Server: ohne Inhalt */ }
+    if (eng3d && m.engine === eng3d.name) { G3.stale = true; if (mode === "3d") maybeLoad3d(true); }
+    else if (!m.engine || m.engine === "2d" || m.engine === (state && state.engines && state.engines[0] && state.engines[0].name)) loadMap();
+  });
+  es.addEventListener("comms", e => { try { onComms(JSON.parse(e.data)); } catch (_) { /* unvollständig */ } });
+  es.onerror = () => lost();   // EventSource verbindet sich selbst neu
+}
+function lost() { connected = false; setConn("lost", "Verbindung getrennt, neuer Versuch läuft"); }
+
+// ---------- Kopfzeile ----------
+function tick() {
+  const now = Date.now() / 1000;
+  $("k-clock").textContent = clock(now);
+  if (startT) $("k-elapsed").innerHTML = `${hms(now + serverOffset - startT)}<small>${startKind}</small>`;
+  if (connected && Date.now() - lastMsg > 4000) setConn("stale", `Keine Daten seit ${fmt((Date.now() - lastMsg) / 1000, 0)} s`);
+  else if (connected && $("conn").classList.contains("stale")) setConn("ok", "Verbunden");
+}
+setInterval(tick, 1000);
+
+function renderHeader() {
+  const list = [...agents.values()].map(r => r.data);
+  const online = list.filter(a => a.online).length;
+  $("k-units").innerHTML = list.length ? `${online}<small>von ${list.length} aktiv</small>` : "keine";
+  const counts = { good: 0, warning: 0, neutral: 0, critical: 0 };
+  for (const a of list) counts[statusOf(a).cls]++;
+  const names = { good: "verfolgt", warning: "unsicher", neutral: "wartet", critical: "kein Signal" };
+  $("k-summary").innerHTML = ["critical", "warning", "neutral", "good"].filter(k => counts[k])
+    .map(k => `<span class="badge ${k}">${ICON[k]}${counts[k]} ${names[k]}</span>`).join("");
+  // Simulation
+  const simAgents = list.filter(isSim);
+  const simOn = !!(state && state.sim && state.sim.active) || simAgents.length > 0;
+  $("simbar").hidden = !simOn;
+  $("simframe").hidden = !simOn;
+  if (simOn) {
+    const sim = (state && state.sim) || {};
+    const parts = ["Keine Echtdaten."];
+    if (simAgents.length) parts.push(`Simuliert: ${simAgents.map(a => a.name).join(", ")}.`);
+    if (simAgents.length && simAgents.length < list.length) parts.push("Echte und simulierte Kräfte sind gemischt, simulierte tragen das Kennzeichen SIM.");
+    if (sim.worlds && sim.worlds.length) parts.push(`Welt: ${sim.worlds.join(", ")}.`);
+    $("simbar-text").textContent = parts.join(" ");
+  }
 }
 
 // ---------- Seitenleiste ----------
-function renderSidebar(s) {
+function unitHTML(name, rec) {
+  const a = rec.data, st = statusOf(a), sel = view.follow === name;
+  const pos = a.pose ? `<span class="ax">x</span> ${fmt(a.pose.x)} <span class="ax">y</span> ${fmt(a.pose.y)} m` : "unbekannt";
+  let h = `<span class="u-head"><span class="chip" style="background:${rec.color}"></span>
+      <span class="u-name">${esc(name)}</span>${isSim(a) ? '<span class="tag-sim" title="Simulierte Kraft, keine Echtdaten">SIM</span>' : ""}
+      ${speaking.has(name) ? `<span class="speak" title="Funkspruch läuft">${BARS(rec.color)}spricht</span>` : ""}
+      ${sel ? '<span class="u-follow">Karte folgt</span>' : ""}
+      <span class="badge ${st.cls}">${ICON[st.cls]}${st.label}</span></span>
+    <span class="u-cols">
+      <span class="u-l">Quelle</span><span class="u-l">${a.online ? "Position" : "Letzte Position"}</span><span class="u-l u-r">Signal</span>
+      <span class="u-v">${esc(sourceOf(a))}</span><span class="u-v">${pos}</span>
+      <span class="u-v u-r${a.online ? "" : " critical"}">vor ${fmtAge(a.age_s)}</span>
+    </span>`;
+  if (a.truth_error_m != null)
+    h += `<span class="u-truth">Abweichung zur wahren Position <b>${fmt(a.truth_error_m, 2)} m</b></span>`;
+  if (sel) {
+    const lag = a.latency_ms && a.latency_ms.lag_median != null ? `${fmt(a.latency_ms.lag_median, 0)} ms` : "–";
+    const rows = [["Zustand", st.long]];
+    if (a.pose) rows.push(["Blickrichtung", `${fmt(heading(a.pose.theta), 0)}°`]);
+    if (a.kind === "scan3d" && Array.isArray(a.joints)) {
+      const jn = ["Gelenk 1 (Schwenken)", "Gelenk 2 (Kippen)"];
+      a.joints.forEach((j, i) => rows.push([jn[i] || `Gelenk ${i + 1}`, j == null ? "–" : `${fmt(j)}°`]));
+    } else if (a.kind === "scan3d") rows.push(["Gelenkwinkel", "noch keine"]);
+    if (a.kind) rows.push(["Scan-Art", a.kind === "scan3d" ? "3D (Halterung)" : "2D (waagrecht)"]);
+    if (a.world) rows.push(["Simulationswelt", a.world]);
+    rows.push(["Verzögerung", lag]);
+    if (a.period_ms) rows.push(["Umlaufzeit Lidar", `${fmt(a.period_ms, 0)} ms`]);
+    rows.push(["Verworfene Scans", `${fmtInt(a.dropped ?? 0)} von ${fmtInt(a.received ?? 0)}`]);
+    h += `<span class="u-more">${rows.map(([k, v]) => `<span class="k">${k}</span><span class="v">${esc(v)}</span>`).join("")}</span>`;
+  }
+  return h;
+}
+
+let lastEventKey = "";
+function renderSidebar() {
   const box = $("agents");
   const list = [...agents.entries()];
-  $("empty").style.display = list.length ? "none" : "flex";
-  $("agents-hint").hidden = !list.length;
-  if (list.length) {
-    box.innerHTML = list.map(([name, rec]) => {
-      const a = rec.data, st = statusOf(a);
-      const pos = a.pose ? `x ${fmt(a.pose.x)} m · y ${fmt(a.pose.y)} m` : "unbekannt";
-      const lag = a.latency_ms && a.latency_ms.lag_median != null ? `${fmt(a.latency_ms.lag_median, 0)} ms` : "–";
-      return `<button type="button" class="agent" data-name="${esc(name)}" aria-pressed="${view.follow === name}"
-                title="Karte ${esc(name)} folgen lassen">
-        <span class="agent-top"><span class="chip" style="background:${rec.color}"></span>
-          <span class="agent-name">${esc(name)}</span>
-          <span class="badge ${st.cls}">${ICON[st.cls]}${st.label}</span></span>
-        <dl class="num"><dt>Position</dt><dd>${pos}</dd>
-          <dt>Letztes Signal</dt><dd>vor ${fmt(a.age_s ?? 0)} s</dd>
-          <dt>Verzögerung</dt><dd>${lag}</dd>
-          <dt>Verworfene Scans</dt><dd>${a.dropped ?? 0}</dd></dl></button>`;
+  $("empty").hidden = list.length > 0 || mode !== "2d";
+  $("agents-none").hidden = list.length > 0;
+  $("agents-hint").hidden = !list.length || !!view.follow;
+  const online = list.filter(([, r]) => r.data.online).length;
+  $("units-count").textContent = list.length ? `${online} von ${list.length} aktiv` : "";
+  for (const [name, rec] of list) {
+    if (!rec.el) {   // Element bleibt bestehen, damit der Tastaturfokus beim Aktualisieren erhalten bleibt
+      rec.el = document.createElement("button");
+      rec.el.type = "button"; rec.el.className = "unit"; rec.el.dataset.name = name;
+      box.appendChild(rec.el);
+    }
+    rec.el.setAttribute("aria-pressed", String(view.follow === name));
+    rec.el.title = view.follow === name ? `Karte folgt ${name}; erneut auswählen beendet das` : `Karte ${name} folgen lassen`;
+    rec.el.innerHTML = unitHTML(name, rec);
+  }
+  // Ereignisse
+  const ev = [...events.values()].sort((x, y) => y.id - x.id).slice(0, 80);
+  $("events-none").hidden = ev.length > 0;
+  $("events").hidden = !ev.length;
+  const key = ev.length ? `${ev[0].id}:${ev.length}` : "";
+  if (key !== lastEventKey) {
+    lastEventKey = key;
+    $("events").innerHTML = ev.map(e => {
+      const t = String(e.text || ""), lt = t.toLowerCase();
+      if (e.src === "comms") {   // Funk: eigenes Symbol, Transkripte nie als Fehler/Warnung einfärben
+        const tr = t.includes('(Funk): "');
+        return `<li class="${tr ? "funk-text" : ""}"><time>${clock(e.t)}</time><span class="ev-ico funk" title="Funk">${ICON.radio}</span><span>${esc(t)}</span></li>`;
+      }
+      const cls = /kein signal|getrennt|verloren|fehler/.test(lt) ? "critical" : /unsicher|verworfen/.test(lt) ? "warning"
+        : /wieder verfolgt|eingeordnet/.test(lt) ? "good" : "";
+      return `<li class="${cls}"><time>${clock(e.t)}</time><span class="ev-ico">${cls ? ICON[cls] : ""}</span><span>${esc(t)}</span></li>`;
     }).join("");
   }
-  const ev = [...events.values()].sort((x, y) => y.id - x.id).slice(0, 60);
-  $("events-none").hidden = ev.length > 0;
-  if (ev.length) {
-    $("events").innerHTML = ev.map(e =>
-      `<li><time class="num">${new Date(e.t * 1000).toLocaleTimeString("de-DE")}</time><span>${esc(e.text)}</span></li>`).join("");
-  }
-  const st = s.stats || {}, m = s.map || {};
-  const online = list.filter(([, r]) => r.data.online).length;
-  $("hs-agents").textContent = list.length ? `${online} von ${list.length} online` : "keine";
-  $("hs-walls").textContent = `${m.walls ?? 0}`;
-  $("hs-load").textContent = st.worker_load != null ? `${fmt(st.worker_load * 100, 0)} %` : "–";
-  $("sv-ms").textContent = st.ms_per_scan && st.ms_per_scan.median != null ? `${fmt(st.ms_per_scan.median, 0)} ms` : "–";
-  $("sv-drop").textContent = st.dropped != null ? `${st.dropped} von ${st.received}` : "–";
+  // Technik
+  if (!state) return;
+  const st = state.stats || {}, m = state.map || {};
+  $("sv-ms").textContent = st.ms_per_scan && st.ms_per_scan.median != null ? `${fmt(st.ms_per_scan.median, 0)} ms (p95 ${fmt(st.ms_per_scan.p95 ?? 0, 0)} ms)` : "–";
+  $("sv-load").textContent = st.worker_load != null ? `${fmt(st.worker_load * 100, 0)} %` : "–";
+  $("sv-queue").textContent = st.queue_depth != null ? `${st.queue_depth} von ${st.max_queue ?? "–"}` : "–";
+  $("sv-drop").textContent = st.dropped != null ? `${fmtInt(st.dropped)} von ${fmtInt(st.received ?? 0)}` : "–";
+  $("sv-err").textContent = st.errors != null ? (st.errors ? `${st.errors}${st.last_error ? ": " + st.last_error : ""}` : "keine") : "–";
+  $("sv-up").textContent = state.uptime_s != null ? fmtAge(state.uptime_s) : "–";
+  $("sv-walls").textContent = m.walls != null ? `${m.walls}, ${m.edges ?? 0}, ${m.doors ?? 0}` : "–";
   $("sv-wall").textContent = m.wall_length_m != null ? `${fmt(m.wall_length_m, 0)} m` : "–";
   $("sv-map").textContent = m.version != null ? `Version ${m.version}` : "–";
+  const m3 = eng3d && eng3d.map;
+  $("sv-map3d").textContent = m3 && m3.version != null ? `Version ${m3.version}${m3.count != null ? `, ${fmtInt(m3.count)} Punkte` : ""}` : "–";
+  $("sv-engines").textContent = Array.isArray(state.engines) && state.engines.length ? state.engines.map(e => e.title || e.name).join(", ") : "2D";
+  const sim = state.sim;
+  renderFunkTech();
+  $("sv-align").textContent = !sim ? "–" : sim.aligned ? `ausgerichtet${sim.align_rms_m != null ? `, Restfehler ${fmt(sim.align_rms_m, 2)} m` : ""}` : (sim.active ? "noch nicht" : "–");
 }
-const esc = t => String(t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
-$("agents").addEventListener("click", e => {
-  const b = e.target.closest(".agent");
-  if (!b) return;
-  view.follow = view.follow === b.dataset.name ? null : b.dataset.name;
+function setFollow(name) {
+  view.follow = view.follow === name ? null : name;
   if (view.follow) { view.auto = false; view.scale = Math.max(view.scale, 45); }
-  document.querySelectorAll(".agent").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.name === view.follow)));
-  needsDraw = true;
-});
-$("fit").addEventListener("click", () => { view.auto = true; view.follow = null; needsDraw = true; });
+  renderSidebar();
+  needsDraw = true; G3.needs = true;
+}
+$("agents").addEventListener("click", e => { const b = e.target.closest(".unit"); if (b) setFollow(b.dataset.name); });
+$("fit").addEventListener("click", () => { view.auto = true; view.follow = null; renderSidebar(); needsDraw = true; });
+$("unfollow").addEventListener("click", () => { view.follow = null; renderSidebar(); needsDraw = true; G3.needs = true; });
+$("truth").addEventListener("change", e => { showTruth = e.target.checked; needsDraw = true; });
 
-// ---------- Karte zeichnen ----------
+// ---------- Ansicht umschalten ----------
+function update3dAvailability() {
+  const t = $("tab-3d"), ok = !!eng3d;
+  t.setAttribute("aria-disabled", String(!ok));
+  t.title = ok ? "" : "Der Server betreibt keine 3D-Engine (Start mit --engines 2d,3d).";
+  $("note-3d").hidden = ok;
+  if (ok) t.textContent = eng3d.title || "3D-Raum";
+  if (!ok && mode === "3d") setMode("2d");
+  if (ok && params.get("view") === "3d" && !setMode.done) { setMode.done = true; setMode("3d"); }
+}
+function setMode(m) {
+  if (m === "3d" && !eng3d) return;
+  mode = m;
+  const is3 = m === "3d";
+  $("tab-2d").setAttribute("aria-selected", String(!is3)); $("tab-2d").tabIndex = is3 ? -1 : 0;
+  $("tab-3d").setAttribute("aria-selected", String(is3)); $("tab-3d").tabIndex = is3 ? 0 : -1;
+  $("map").hidden = is3; $("legend2d").hidden = is3; $("scale").hidden = is3; $("tools-2d").hidden = is3;
+  $("gl3d").hidden = !is3; $("labels3d").hidden = !is3; $("legend3d").hidden = !is3; $("tools-3d").hidden = !is3;
+  $("tooltip").hidden = true;
+  $("empty").hidden = is3 || agents.size > 0;
+  if (is3) { if (init3d()) { resize3d(); maybeLoad3d(true); } else show3dEmpty("nogl"); }
+  else { $("empty3d").hidden = true; $("info3d").hidden = true; $("loading3d").hidden = true; resize(); }
+  needsDraw = true; G3.needs = true;
+}
+$("tab-2d").addEventListener("click", () => setMode("2d"));
+$("tab-3d").addEventListener("click", () => setMode("3d"));
+$("back2d").addEventListener("click", () => { setMode("2d"); $("tab-2d").focus(); });
+document.querySelector(".tabs").addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const next = mode === "2d" ? "3d" : "2d";
+  if (next === "3d" && !eng3d) return;
+  setMode(next); $(`tab-${next}`).focus(); e.preventDefault();
+});
+
+// ---------- 2D-Karte ----------
 const cv = $("map"), ctx = cv.getContext("2d");
 let W = 0, H = 0;
 function resize() {
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
   W = r.width; H = r.height;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   needsDraw = true;
 }
-new ResizeObserver(resize).observe(cv);
+new ResizeObserver(() => { resize(); resize3d(); }).observe($("stage"));
 const sx = x => (x - view.cx) * view.scale + W / 2;
 const sy = y => (view.cy - y) * view.scale + H / 2;
 
@@ -368,7 +882,6 @@ function bounds() {
   for (const rec of agents.values()) if (rec.data.pose) add(rec.data.pose.x, rec.data.pose.y);
   return isFinite(x0) ? { x0, x1, y0, y1 } : null;
 }
-
 function segs(list, color, width, dash) {
   if (!list || !list.length) return;
   ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = dash ? "butt" : "round";
@@ -378,6 +891,62 @@ function segs(list, color, width, dash) {
   ctx.stroke();
   ctx.setLineDash([]);
 }
+function grid1m() {
+  if (view.scale < 9) return;
+  const x0 = Math.floor(view.cx - W / 2 / view.scale), x1 = Math.ceil(view.cx + W / 2 / view.scale);
+  const y0 = Math.floor(view.cy - H / 2 / view.scale), y1 = Math.ceil(view.cy + H / 2 / view.scale);
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = x0; x <= x1; x++) { const X = Math.round(sx(x)) + .5; ctx.moveTo(X, 0); ctx.lineTo(X, H); }
+  for (let y = y0; y <= y1; y++) { const Y = Math.round(sy(y)) + .5; ctx.moveTo(0, Y); ctx.lineTo(W, Y); }
+  ctx.stroke();
+}
+// Namensschilder überlappungsfrei stapeln: verschiebt ein Schild nach unten, bis es frei liegt
+function placeLabel(placed, x, y, w, h) {
+  let ly = y;
+  for (let tries = 0; tries < 12; tries++) {
+    const hit = placed.find(r => x < r.x + r.w && x + w > r.x && ly < r.y + r.h && ly + h > r.y);
+    if (!hit) break;
+    ly = hit.y + hit.h + 3;
+  }
+  placed.push({ x, y: ly, w, h });
+  return ly;
+}
+function label(x, y, name, a, st, placed, talk) {
+  ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif"; ctx.textBaseline = "middle";
+  const simW = isSim(a) ? 34 : 0;
+  const nw = ctx.measureText(name).width;
+  ctx.font = "400 13px 'Segoe UI', system-ui, sans-serif";
+  const stw = st.short ? ctx.measureText(st.short).width + 8 : 0;
+  ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+  const tkw = talk ? ctx.measureText("spricht").width + 24 : 0;
+  const w = 16 + simW + nw + stw + tkw, lx = x + 15, ly = placeLabel(placed, lx, y - 12, w, 24);
+  if (Math.abs(ly - (y - 12)) > 1) {   // verschoben: dünne Linie zur Markierung
+    ctx.strokeStyle = C.text3; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 8, y); ctx.lineTo(lx, ly + 12); ctx.stroke();
+  }
+  ctx.fillStyle = C.labelBg; ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(lx, ly, w, 24, 5); ctx.fill(); ctx.stroke();
+  let cx = lx + 8;
+  if (simW) {
+    ctx.fillStyle = C.sim; ctx.beginPath(); ctx.roundRect(cx, ly + 5, 28, 14, 3); ctx.fill();
+    ctx.fillStyle = C.simOn; ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif"; ctx.fillText("SIM", cx + 4, ly + 12.5);
+    cx += simW;
+  }
+  ctx.fillStyle = C.text; ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif"; ctx.fillText(name, cx, ly + 12.5);
+  if (st.short) {
+    ctx.fillStyle = C.st[st.cls]; ctx.font = "400 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillText(st.short, cx + nw + 8, ly + 12.5);
+  }
+  if (talk) {   // Funk: drei Pegelbalken in der Farbe der Kraft + "spricht"
+    const bx = cx + nw + stw + 10, ph = performance.now() / 300;
+    ctx.fillStyle = talk;
+    for (let i = 0; i < 3; i++) {
+      const h = reduceMotion ? 9 : 4 + 8 * (0.5 + 0.5 * Math.sin(ph + i * 2.1));
+      ctx.fillRect(bx + i * 5, ly + 18 - h, 3, h);
+    }
+    ctx.fillStyle = C.text; ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillText("spricht", bx + 19, ly + 12.5);
+  }
+}
 
 function draw() {
   const follow = view.follow && agents.get(view.follow);
@@ -386,11 +955,15 @@ function draw() {
     const b = bounds();
     if (b) {
       view.cx = (b.x0 + b.x1) / 2; view.cy = (b.y0 + b.y1) / 2;
-      view.scale = Math.max(4, Math.min(120, 0.92 * Math.min(W / Math.max(b.x1 - b.x0, 4), H / Math.max(b.y1 - b.y0, 4))));
+      view.scale = Math.max(4, Math.min(120, 0.9 * Math.min(W / Math.max(b.x1 - b.x0, 4), H / Math.max(b.y1 - b.y0, 4))));
     }
   }
-  $("follow-note").hidden = !view.follow;
-  if (view.follow) $("follow-note").textContent = `Karte folgt ${view.follow}`;
+  $("follow").hidden = !view.follow;
+  if (view.follow) $("follow-text").textContent = `Karte folgt ${view.follow}`;
+  const anyTruth = [...agents.values()].some(r => r.data.truth);
+  $("truth-wrap").hidden = !anyTruth;
+  $("truth").checked = showTruth;
+  $("lg-truth").hidden = $("lg-truth-i").hidden = !(anyTruth && showTruth);
 
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
   if (raster) {
@@ -398,10 +971,11 @@ function draw() {
     ctx.drawImage(raster.canvas, sx(raster.x0), sy(raster.yTop),
                   raster.canvas.width * raster.res * view.scale, raster.canvas.height * raster.res * view.scale);
   }
+  grid1m();
   if (mapData) {
     segs(mapData.edges, C.edge, 1.5);
     segs(mapData.walls, C.wall, 3);
-    segs(mapData.doors, "rgba(227, 233, 240, .7)", 3, [5, 4]);
+    segs(mapData.doors, C.door, 3, [5, 4]);
   }
   // Spuren
   for (const rec of agents.values()) {
@@ -415,86 +989,591 @@ function draw() {
     }
     ctx.stroke(); ctx.globalAlpha = 1;
   }
+  // Wahre Position (nur Simulation): hohler Kreis + Verbindung zur geschätzten
+  if (showTruth) for (const rec of agents.values()) {
+    const a = rec.data;
+    if (!a.truth || !a.pose) continue;
+    const x = sx(a.pose.x), y = sy(a.pose.y), tx = sx(a.truth.x), ty = sy(a.truth.y);
+    ctx.strokeStyle = rec.color; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx, ty, 9, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(tx, ty, 1.8, 0, Math.PI * 2); ctx.fillStyle = rec.color; ctx.fill();
+  }
   // Einsatzkräfte: Markierung + Namensschild (Name steht immer dabei, nie nur Farbe)
-  ctx.font = "600 13px system-ui, 'Segoe UI', sans-serif"; ctx.textBaseline = "middle";
+  const placed = [];
   for (const [name, rec] of agents) {
     const a = rec.data;
     if (!a.pose) continue;
     const st = statusOf(a), x = sx(a.pose.x), y = sy(a.pose.y);
     const hx = -Math.sin(a.pose.theta), hy = -Math.cos(a.pose.theta);   // Blickrichtung des Sensors (Bildschirm)
-    ctx.globalAlpha = a.online ? 1 : 0.45;
+    if (view.follow === name) {
+      ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.strokeStyle = C.focus; ctx.lineWidth = 2; ctx.stroke();
+    }
+    if (!a.online) {   // kein Signal: gestrichelter Warnring um die letzte bekannte Position
+      ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.strokeStyle = C.st.critical; ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (speaking.has(name)) {   // Funk: auslaufende Ringe um die sprechende Kraft
+      for (const off of reduceMotion ? [0.35] : [0, 0.5]) {
+        const ph = reduceMotion ? off : ((performance.now() / 1400) + off) % 1;
+        ctx.beginPath(); ctx.arc(x, y, 11 + ph * 18, 0, Math.PI * 2);
+        ctx.strokeStyle = rec.color; ctx.lineWidth = 2; ctx.globalAlpha = 0.85 * (1 - ph); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalAlpha = a.online ? 1 : 0.5;
     ctx.beginPath();                                                    // Richtungskeil
-    ctx.moveTo(x + hx * 20, y + hy * 20);
+    ctx.moveTo(x + hx * 21, y + hy * 21);
     ctx.lineTo(x - hy * 7, y + hx * 7); ctx.lineTo(x + hy * 7, y - hx * 7); ctx.closePath();
     ctx.fillStyle = rec.color; ctx.strokeStyle = C.bg; ctx.lineWidth = 2; ctx.stroke(); ctx.fill();
     ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2);
-    ctx.fillStyle = st.cls === "good" ? rec.color : C.bg;               // unsicher / kein Signal: hohler Kreis
+    ctx.fillStyle = st.cls === "good" ? rec.color : C.bg;               // unsicher / wartet / kein Signal: hohler Kreis
     ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.bg; ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.strokeStyle = rec.color; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.globalAlpha = 1;
-    const label = st.short ? `${name} · ${st.short}` : name;
-    const tw = ctx.measureText(label).width;
-    ctx.fillStyle = "rgba(13, 17, 22, .85)";
-    ctx.beginPath(); ctx.roundRect(x + 14, y - 11, tw + 14, 22, 5); ctx.fill();
-    ctx.fillStyle = C.text; ctx.fillText(label, x + 21, y + 0.5);
+    label(x, y, name, a, st, placed, speaking.has(name) ? rec.color : null);
   }
-  // Massstab
+  // Maßstab
   const nice = [0.5, 1, 2, 5, 10, 20, 50].find(m => m * view.scale >= 60) || 50;
   $("scale-text").textContent = `${String(nice).replace(".", ",")} m`;
   $("scale-bar").style.width = `${nice * view.scale}px`;
 }
-(function loop() { if (needsDraw && W > 0) { needsDraw = false; draw(); } requestAnimationFrame(loop); })();
 
-// ---------- Bedienung der Karte ----------
+// ---------- Bedienung der 2D-Karte ----------
 let drag = null;
 cv.addEventListener("pointerdown", e => {
-  drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy };
+  drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false };
   cv.setPointerCapture(e.pointerId); cv.classList.add("dragging");
 });
 cv.addEventListener("pointermove", e => {
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) { view.auto = false; view.follow = null; }
-    view.cx = drag.cx - dx / view.scale; view.cy = drag.cy + dy / view.scale;
-    needsDraw = true;
-    document.querySelectorAll(".agent").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.name === view.follow)));
+    if (Math.abs(dx) + Math.abs(dy) > 4 && !drag.moved) {
+      drag.moved = true; view.auto = false;
+      if (view.follow) { view.follow = null; renderSidebar(); }
+    }
+    if (drag.moved) { view.cx = drag.cx - dx / view.scale; view.cy = drag.cy + dy / view.scale; needsDraw = true; }
   }
   hover(e);
 });
-cv.addEventListener("pointerup", () => { drag = null; cv.classList.remove("dragging"); });
-cv.addEventListener("pointerleave", () => { $("tooltip").style.display = "none"; });
+cv.addEventListener("pointerup", e => {
+  if (drag && !drag.moved) { const hit = hitAgent(e); if (hit) setFollow(hit[0]); }
+  drag = null; cv.classList.remove("dragging");
+});
+cv.addEventListener("pointerleave", () => { $("tooltip").hidden = true; });
 cv.addEventListener("wheel", e => {
   e.preventDefault();
-  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const r = cv.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+function zoomAt(mx, my, f) {
   const wx = (mx - W / 2) / view.scale + view.cx, wy = view.cy - (my - H / 2) / view.scale;
-  view.scale = Math.max(4, Math.min(300, view.scale * Math.exp(-e.deltaY * 0.0015)));
+  view.scale = Math.max(4, Math.min(300, view.scale * f));
   view.auto = false;
   if (!view.follow) { view.cx = wx - (mx - W / 2) / view.scale; view.cy = wy + (my - H / 2) / view.scale; }
   needsDraw = true;
-}, { passive: false });
-
-function hover(e) {
-  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $("tooltip");
-  let best = null, bd = 22;   // Trefferbereich grösser als die Markierung
+}
+cv.addEventListener("keydown", e => {
+  const step = 60 / view.scale;
+  const k = e.key;
+  if (k === "ArrowLeft") view.cx -= step; else if (k === "ArrowRight") view.cx += step;
+  else if (k === "ArrowUp") view.cy += step; else if (k === "ArrowDown") view.cy -= step;
+  else if (k === "+" || k === "=") return zoomAt(W / 2, H / 2, 1.25), e.preventDefault();
+  else if (k === "-") return zoomAt(W / 2, H / 2, 0.8), e.preventDefault();
+  else if (k === "0") { view.auto = true; view.follow = null; renderSidebar(); needsDraw = true; return; }
+  else return;
+  e.preventDefault(); view.auto = false;
+  if (view.follow) { view.follow = null; renderSidebar(); }
+  needsDraw = true;
+});
+function hitAgent(e) {
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  let best = null, bd = 22;   // Trefferbereich größer als die Markierung
   for (const [name, rec] of agents) {
     const p = rec.data.pose;
     if (!p) continue;
     const d = Math.hypot(sx(p.x) - mx, sy(p.y) - my);
     if (d < bd) { bd = d; best = [name, rec]; }
   }
-  if (!best || drag) { tip.style.display = "none"; return; }
-  const a = best[1].data, st = statusOf(a);
-  const heading = ((-a.pose.theta_deg % 360) + 360) % 360;
-  tip.innerHTML = `<strong>${esc(best[0])}</strong> <span>· ${st.label}</span><br>
-    <span>Position</span> <span class="num" style="color:var(--text)">x ${fmt(a.pose.x)} m · y ${fmt(a.pose.y)} m</span><br>
-    <span>Blickrichtung</span> <span class="num" style="color:var(--text)">${fmt(heading, 0)}°</span>`;
-  tip.style.display = "block";
-  tip.style.left = Math.min(mx + 16, W - tip.offsetWidth - 8) + "px";
-  tip.style.top = Math.max(my - tip.offsetHeight - 12, 8) + "px";
+  return best;
 }
+function tipHTML(name, a) {
+  const st = statusOf(a);
+  let h = `<strong>${esc(name)}</strong>${isSim(a) ? ' <span class="tag-sim">SIM</span>' : ""}<br>${esc(st.long)}<br>
+    Quelle <b>${esc(sourceOf(a))}</b><br>`;
+  if (a.pose) h += `Position <b class="num">x ${fmt(a.pose.x)} m, y ${fmt(a.pose.y)} m</b><br>Blickrichtung <b class="num">${fmt(heading(a.pose.theta), 0)}°</b>`;
+  if (a.truth_error_m != null) h += `<br>Abweichung zur wahren Position <b class="num">${fmt(a.truth_error_m, 2)} m</b>`;
+  if (speaking.has(name)) h += `<br><b>Spricht gerade</b> (Funk)`;
+  if (Array.isArray(a.joints)) h += `<br>Gelenke <b class="num">${a.joints.map(j => j == null ? "–" : fmt(j) + "°").join(", ")}</b>`;
+  return h;
+}
+function hover(e) {
+  const tip = $("tooltip"), best = hitAgent(e);
+  cv.style.cursor = best && !drag ? "pointer" : "";
+  if (!best || (drag && drag.moved)) { tip.hidden = true; return; }
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  tip.innerHTML = tipHTML(best[0], best[1].data);
+  tip.hidden = false;
+  tip.style.left = Math.max(8, Math.min(mx + 18, W - tip.offsetWidth - 8)) + "px";
+  tip.style.top = Math.max(my - tip.offsetHeight - 14, 8) + "px";
+}
+
+// ---------- 3D-Raum (WebGL, ohne Bibliotheken) ----------
+const G3 = { gl: null, tried: false, ok: false, n: 0, needs: true, loading: false, version: -1, stale: false,
+             meta: null, bounds: null, cut: Infinity, cam: null, W: 0, H: 0, dpr: 1, mvp: null, first: true,
+             ceil: null, cutAtMax: true, layerOn: true, layerDirty: true, texDirty: true, texOk: false, L2: null };
+const FOV = 50 * Math.PI / 180;
+// Viridis (perzeptuell gleichmäßig, farbfehlsichtigkeitstauglich), Polynom-Näherung
+const VIR = [[0.2777273272234177, 0.005407344544966578, 0.3340998053353061], [0.1050930431085774, 1.404613529898575, 1.384590162594685],
+  [-0.3308618287255563, 0.214847559468213, 0.09509516302823659], [-4.634230498983486, -5.799100973351585, -19.33244095627987],
+  [6.228269936347081, 14.17993336680509, 56.69055260068105], [4.776384997670288, -13.74514537774601, -65.35303263337234],
+  [-5.435455855934631, 4.645852612178535, 26.3124352495832]];
+const viridis = t => [0, 1, 2].map(i => { let v = VIR[6][i]; for (let k = 5; k >= 0; k--) v = VIR[k][i] + t * v; return Math.max(0, Math.min(1, v)); });
+const vec3 = c => `vec3(${c.map(v => v.toFixed(10)).join(",")})`;
+// Auf dunklem Grund das dunkelste Ende weglassen (sonst verschwindet der Boden), auf hellem das hellste Gelb
+const rampRange = () => document.documentElement.dataset.theme === "light" ? [0.0, 0.86] : [0.18, 1.0];
+
+const VS_PTS = `attribute vec3 aPos; uniform mat4 uMVP; uniform float uZ0, uZ1, uT0, uT1, uSize, uCut;
+uniform float uFog0, uFog1; varying float vT; varying float vCut; varying float vFog;
+void main() { vec4 p = uMVP * vec4(aPos, 1.0); gl_Position = p;
+  gl_PointSize = clamp(uSize / max(p.w, 0.01), 1.5, 5.0);
+  vFog = clamp((p.w - uFog0) / max(uFog1 - uFog0, 0.01), 0.0, 1.0) * 0.55;
+  float t = clamp((aPos.z - uZ0) / max(uZ1 - uZ0, 0.01), 0.0, 1.0);
+  vT = mix(uT0, uT1, t); vCut = aPos.z - uCut; }`;
+const FS_PTS = `precision mediump float; uniform vec3 uBg; varying float vT; varying float vCut; varying float vFog;
+vec3 viridis(float t) { return ${vec3(VIR[0])}+t*(${vec3(VIR[1])}+t*(${vec3(VIR[2])}+t*(${vec3(VIR[3])}+t*(${vec3(VIR[4])}+t*(${vec3(VIR[5])}+t*${vec3(VIR[6])}))))); }
+void main() { if (vCut > 0.0) discard; gl_FragColor = vec4(mix(clamp(viridis(vT), 0.0, 1.0), uBg, vFog), 1.0); }`;
+const VS_LINE = `attribute vec3 aPos; uniform mat4 uMVP; uniform float uSize; void main() { gl_Position = uMVP * vec4(aPos, 1.0); gl_PointSize = uSize; }`;
+const FS_LINE = `precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }`;
+const FS_MARK = `precision mediump float; uniform vec4 uColor; uniform vec4 uRing;
+void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = r > 0.34 ? uRing : uColor; }`;
+// 2D-Lage als Boden: Raster (frei/belegt) als Textur
+const VS_TEX = `attribute vec3 aPos; attribute vec2 aUV; uniform mat4 uMVP; varying vec2 vUV; void main() { gl_Position = uMVP * vec4(aPos, 1.0); vUV = aUV; }`;
+const FS_TEX = `precision mediump float; uniform sampler2D uTex; uniform float uAlpha; varying vec2 vUV;
+void main() { vec4 c = texture2D(uTex, vUV); if (c.a < 0.01) discard; gl_FragColor = vec4(c.rgb, c.a * uAlpha); }`;
+
+function init3d() {
+  if (G3.tried) return G3.ok;
+  G3.tried = true;
+  const c = $("gl3d");
+  let gl = null;
+  try { gl = c.getContext("webgl", { antialias: true, preserveDrawingBuffer: false }) || c.getContext("experimental-webgl"); } catch (_) { gl = null; }
+  if (!gl) return (G3.ok = false);
+  const prog = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+    return { p, u, a: gl.getAttribLocation(p, "aPos") };
+  };
+  try {
+    G3.pPts = prog(VS_PTS, FS_PTS); G3.pLine = prog(VS_LINE, FS_LINE); G3.pMark = prog(VS_LINE, FS_MARK);
+    G3.pTex = prog(VS_TEX, FS_TEX); G3.pTex.aUV = gl.getAttribLocation(G3.pTex.p, "aUV");
+  } catch (err) { console.error("WebGL-Shader:", err); return (G3.ok = false); }
+  G3.gl = gl; G3.buf = gl.createBuffer(); G3.gridBuf = gl.createBuffer(); G3.tmpBuf = gl.createBuffer();
+  G3.wallBuf = gl.createBuffer(); G3.wallLineBuf = gl.createBuffer(); G3.floorBuf = gl.createBuffer(); G3.tex = gl.createTexture();
+  G3.ok = true;
+  setupGrid([-5, -5, 0, 5, 5, 2.5]);
+  return true;
+}
+function resize3d() {
+  if (!G3.ok) return;
+  const c = $("gl3d"), r = c.getBoundingClientRect();
+  if (!r.width) return;
+  G3.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  G3.W = r.width; G3.H = r.height;
+  c.width = Math.round(r.width * G3.dpr); c.height = Math.round(r.height * G3.dpr);
+  G3.needs = true;
+}
+function setupGrid(b) {
+  const gl = G3.gl, v1 = [], v5 = [];
+  const x0 = Math.floor(b[0]) - 1, x1 = Math.ceil(b[3]) + 1, y0 = Math.floor(b[1]) - 1, y1 = Math.ceil(b[4]) + 1, z = -0.01;
+  for (let x = x0; x <= x1; x++) (x % 5 ? v1 : v5).push(x, y0, z, x, y1, z);
+  for (let y = y0; y <= y1; y++) (y % 5 ? v1 : v5).push(x0, y, z, x1, y, z);
+  G3.grid1 = v1.length / 3; G3.grid5 = v5.length / 3;
+  gl.bindBuffer(gl.ARRAY_BUFFER, G3.gridBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v1.concat(v5)), gl.STATIC_DRAW);
+}
+// ---- 2D-Lage in der 3D-Ansicht: Wände halbtransparent hochgezogen, abgesuchte Fläche als Boden ----
+function hasLayer() {
+  return !!raster || !!(mapData && ((mapData.walls && mapData.walls.length) || (mapData.edges && mapData.edges.length)));
+}
+function layerHeight() {
+  const wall = G3.ceil != null ? G3.ceil : 2.5;
+  return Math.max(0.3, Math.min(wall, isFinite(G3.cut) ? G3.cut : wall));
+}
+function buildLayer() {
+  const gl = G3.gl, h = layerHeight(), hEdge = Math.min(1.2, h), faces = [], lines = [];
+  G3.layerDirty = false;
+  const add = (list, hh) => {
+    for (const s of list || []) {
+      const [x1, y1, x2, y2] = s;
+      faces.push(x1, y1, 0, x2, y2, 0, x2, y2, hh, x1, y1, 0, x2, y2, hh, x1, y1, hh);
+      lines.push(x1, y1, hh, x2, y2, hh, x1, y1, 0.01, x2, y2, 0.01, x1, y1, 0, x1, y1, hh, x2, y2, 0, x2, y2, hh);
+    }
+  };
+  add(mapData && mapData.walls, h);                 // Wände: bis zur Decke bzw. Schnitthöhe
+  const fw = faces.length / 3, lw = lines.length / 3;
+  add(mapData && mapData.edges, hEdge);             // kurze Kanten: nur bis Sensorhöhe bekannt
+  const fe = faces.length / 3 - fw, le = lines.length / 3 - lw;
+  for (const s of (mapData && mapData.doors) || []) lines.push(s[0], s[1], 0.02, s[2], s[3], 0.02);
+  G3.L2 = { fw, fe, lw, le, d: lines.length / 3 - lw - le };
+  gl.bindBuffer(gl.ARRAY_BUFFER, G3.wallBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(faces), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G3.wallLineBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
+}
+function uploadFloor() {
+  const gl = G3.gl;
+  G3.texDirty = false; G3.texOk = false;
+  if (!raster) return;
+  gl.bindTexture(gl.TEXTURE_2D, G3.tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, raster.canvas);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+                        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const x0 = raster.x0, y0 = raster.yTop, x1 = x0 + raster.canvas.width * raster.res, y1 = y0 - raster.canvas.height * raster.res, z = -0.005;
+  gl.bindBuffer(gl.ARRAY_BUFFER, G3.floorBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, y0, z, 0, 0, x1, y0, z, 1, 0, x1, y1, z, 1, 1, x0, y1, z, 0, 1]), gl.STATIC_DRAW);
+  G3.texOk = true;
+}
+function drawLayer(mvp, light) {
+  const gl = G3.gl;
+  if (G3.layerDirty) buildLayer();
+  if (G3.texDirty) uploadFloor();
+  gl.depthMask(false);   // durchscheinend: verdeckt nichts, was dahinter liegt
+  if (G3.texOk) {
+    const T = G3.pTex;
+    gl.useProgram(T.p); gl.uniformMatrix4fv(T.u.uMVP, false, mvp);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G3.tex); gl.uniform1i(T.u.uTex, 0);
+    gl.uniform1f(T.u.uAlpha, light ? 0.8 : 0.7);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G3.floorBuf);
+    gl.enableVertexAttribArray(T.a); gl.vertexAttribPointer(T.a, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(T.aUV); gl.vertexAttribPointer(T.aUV, 2, gl.FLOAT, false, 20, 12);
+    gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+    gl.disableVertexAttribArray(T.aUV);
+  }
+  const L = G3.pLine, k = G3.L2, wc = rgba(C.wall);
+  if (k) {
+    gl.useProgram(L.p); gl.uniformMatrix4fv(L.u.uMVP, false, mvp);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G3.wallBuf); gl.enableVertexAttribArray(L.a); gl.vertexAttribPointer(L.a, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4f(L.u.uColor, wc[0], wc[1], wc[2], light ? 0.14 : 0.1); gl.drawArrays(gl.TRIANGLES, 0, k.fw);
+    gl.uniform4f(L.u.uColor, wc[0], wc[1], wc[2], light ? 0.08 : 0.06); gl.drawArrays(gl.TRIANGLES, k.fw, k.fe);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G3.wallLineBuf); gl.vertexAttribPointer(L.a, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4f(L.u.uColor, wc[0], wc[1], wc[2], light ? 0.6 : 0.5); gl.drawArrays(gl.LINES, 0, k.lw);
+    gl.uniform4f(L.u.uColor, wc[0], wc[1], wc[2], light ? 0.35 : 0.28); gl.drawArrays(gl.LINES, k.lw, k.le);
+    gl.uniform4f(L.u.uColor, wc[0], wc[1], wc[2], light ? 0.5 : 0.45); gl.drawArrays(gl.LINES, k.lw + k.le, k.d);
+  }
+  gl.depthMask(true);
+}
+function estimateCeiling(arr, b) {
+  // Decke = oberste dichte waagrechte Schicht (5-cm-Höhenhistogramm) oberhalb 1,8 m
+  const n = arr.length / 3;
+  if (n < 500) return null;
+  const z0 = b[2], bins = Math.max(1, Math.ceil((b[5] - z0) / 0.05) + 1), h = new Uint32Array(bins);
+  for (let i = 2; i < arr.length; i += 3) h[Math.max(0, Math.min(bins - 1, Math.floor((arr[i] - z0) / 0.05)))]++;
+  const need = Math.max(50, n * 0.01);
+  for (let k = bins - 1; k >= 0; k--) {
+    const z = z0 + k * 0.05;
+    if (z < 1.8) break;
+    if (h[k] >= need) return z;   // Unterkante der Deckenschicht
+  }
+  return null;
+}
+$("layer2d").addEventListener("change", e => {
+  G3.layerOn = e.target.checked;
+  $("lg-layer2d").hidden = !G3.layerOn;
+  if (mode === "3d" && G3.ok) show3dEmpty(G3.n || (G3.layerOn && hasLayer()) ? null : "empty");
+  G3.needs = true;
+});
+function show3dEmpty(kind) {
+  const box = $("empty3d");
+  if (!kind) { box.hidden = true; return; }
+  box.hidden = false;
+  if (kind === "nogl") {
+    $("empty3d-title").textContent = "3D-Ansicht nicht möglich";
+    $("empty3d-text").textContent = "Dieser Browser oder Rechner stellt kein WebGL bereit (zum Beispiel weil die Hardwarebeschleunigung ausgeschaltet ist). Die 2D-Lage funktioniert weiterhin.";
+    $("cmd3d").hidden = true;
+  } else {
+    $("empty3d-title").textContent = "Noch keine 3D-Daten";
+    $("empty3d-text").textContent = "3D-Punkte entstehen nur aus Scans einer Kraft mit 3D-Halterung (zwei Motoren). Sobald eine solche Kraft sendet, baut sich hier das Raumbild auf.";
+    $("cmd3d").hidden = false;
+  }
+}
+async function maybeLoad3d(force) {
+  if (!eng3d || !G3.ok || G3.loading) return;
+  const v = eng3d.map && eng3d.map.version;
+  if (!force && !G3.stale && v != null && v === G3.version) return;
+  if (!force && !G3.stale && v == null && G3.version !== -1) return;
+  G3.loading = true; G3.stale = false;
+  if (G3.version === -1) $("loading3d").hidden = false;
+  try {
+    const m = await (await fetch(`/api/map?engine=${encodeURIComponent(eng3d.name)}`, { cache: "no-store" })).json();
+    let n = 0;
+    const cnt = m.points ? (m.points.count ?? m.count) : 0;
+    if (m.points && m.points.url && cnt > 0) {
+      const buf = await (await fetch(m.points.url, { cache: "no-store" })).arrayBuffer();
+      n = Math.floor(buf.byteLength / 12);
+      const arr = new Float32Array(buf, 0, n * 3);
+      const gl = G3.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, G3.buf);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      let b = Array.isArray(m.bounds) && m.bounds.length === 6 ? m.bounds : null;
+      if (!b) {   // Grenzen selbst bestimmen
+        b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < arr.length; i += 3) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], arr[i + k]); b[k + 3] = Math.max(b[k + 3], arr[i + k]); }
+      }
+      G3.bounds = b;
+      const mc = m.model && m.model.ceiling_z;   // Engine mit Strukturmodell kennt die Decke selbst
+      G3.ceil = typeof mc === "number" ? mc : estimateCeiling(arr, b);
+      G3.layerDirty = true;
+      setupGrid(sceneBounds());
+      setupCut(b);
+      drawRamp();
+    }
+    G3.n = n; G3.meta = m; G3.version = m.version;
+    if (G3.first && n > 0) { G3.first = false; resetCam(); if (params.get("cam") === "top") topCam(); }
+    if (!G3.cam) resetCam();
+  } catch (err) { console.warn("3D laden:", err); }
+  G3.loading = false;
+  $("loading3d").hidden = true;
+  if (mode === "3d") show3dEmpty(G3.n || (G3.layerOn && hasLayer()) ? null : "empty");
+  G3.needs = true;
+}
+function setupCut(b) {
+  // Die Decke ist IMMER ausgeblendet: der Regler reicht nur bis knapp unter die erkannte Decke
+  // (Unterzüge bleiben von unten sichtbar). Ohne erkannte Decke: bis zum höchsten Punkt.
+  const s = $("cut");
+  const top = G3.ceil != null ? Math.floor((G3.ceil - 0.12) * 10) / 10 : Math.ceil(b[5] * 10) / 10;
+  s.min = String(Math.min(top, Math.max(0.3, Math.floor(b[2] * 10) / 10 + 0.3))); s.max = String(top);
+  if (!setupCut.done || G3.cutAtMax || parseFloat(s.value) > top) { setupCut.done = true; s.value = String(top); }
+  showCut();
+}
+function showCut() {
+  const s = $("cut"), v = parseFloat(s.value);
+  G3.cutAtMax = v >= parseFloat(s.max) - 1e-6;
+  G3.cut = v;
+  $("cut-val").textContent = G3.cutAtMax && G3.ceil != null ? "ohne Decke" : `${fmt(v)} m`;
+  G3.layerDirty = true; G3.needs = true;
+}
+$("cut").addEventListener("input", showCut);
+
+function sceneBounds() {
+  // 3D-Punkte vereinigt mit der 2D-Lage (Raster + Kräfte), damit das ganze bekannte Gebäude im Bild ist
+  const b2 = G3.layerOn ? bounds() : null;
+  let b = G3.bounds ? G3.bounds.slice() : null;
+  if (b2) {
+    if (!b) b = [b2.x0, b2.y0, 0, b2.x1, b2.y1, 2.5];
+    else { b[0] = Math.min(b[0], b2.x0); b[1] = Math.min(b[1], b2.y0); b[3] = Math.max(b[3], b2.x1); b[4] = Math.max(b[4], b2.y1); }
+  }
+  return b || [-5, -5, 0, 5, 5, 2.5];
+}
+function resetCam() {
+  const b = sceneBounds();
+  const ext = Math.max(b[3] - b[0], b[4] - b[1], 3);
+  G3.cam = { tx: (b[0] + b[3]) / 2, ty: (b[1] + b[4]) / 2, tz: (b[2] + b[5]) * 0.3,
+             yaw: -2.2, pitch: 0.62, dist: ext * 0.62 / Math.tan(FOV / 2) };
+  G3.needs = true;
+}
+function topCam() {
+  const b = sceneBounds();
+  const asp = G3.W / Math.max(G3.H, 1) || 1.6;
+  const ext = Math.max(b[4] - b[1], (b[3] - b[0]) / asp, 3);
+  G3.cam = { tx: (b[0] + b[3]) / 2, ty: (b[1] + b[4]) / 2, tz: 0, yaw: -Math.PI / 2, pitch: 1.5703, dist: ext * 0.8 / Math.tan(FOV / 2) };
+  if (!isFinite(G3.cut) && G3.bounds) { $("cut").value = String(Math.max(parseFloat($("cut").min), Math.round((G3.bounds[5] - 0.45) * 10) / 10)); showCut(); }
+  G3.needs = true;
+}
+$("reset3d").addEventListener("click", () => { $("cut").value = $("cut").max; showCut(); resetCam(); });
+$("top3d").addEventListener("click", topCam);
+
+// Matrizen (spaltenweise wie WebGL)
+function persp(f, asp, n, far) { const t = 1 / Math.tan(f / 2), nf = 1 / (n - far); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + n) * nf, -1, 0, 0, 2 * far * n * nf, 0]; }
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function camBasis() {
+  const c = G3.cam, cp = Math.cos(c.pitch);
+  const d = [cp * Math.cos(c.yaw), cp * Math.sin(c.yaw), Math.sin(c.pitch)];
+  const eye = [c.tx + c.dist * d[0], c.ty + c.dist * d[1], c.tz + c.dist * d[2]];
+  const z = d, x = norm([-Math.sin(c.yaw), Math.cos(c.yaw), 0]), y = cross(z, x);
+  return { eye, x, y, z };
+}
+function viewMat() {
+  const { eye, x, y, z } = camBasis();
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1];
+}
+function mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
+  return o;
+}
+function project(p) {
+  const m = G3.mvp, x = p[0], y = p[1], z = p[2];
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  if (w <= 0.01) return null;
+  return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * G3.W, (1 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5 + 0.5)) * G3.H];
+}
+const rgba = (hex, a = 1) => { const c = hexRgb(hex); return [c[0] / 255, c[1] / 255, c[2] / 255, a]; };
+
+function draw3d() {
+  const gl = G3.gl;
+  if (!gl || !G3.cam || !G3.W) return;
+  const c = G3.cam;
+  const P = persp(FOV, G3.W / G3.H, Math.max(0.05, c.dist * 0.01), c.dist * 20 + 200);
+  G3.mvp = mul(P, viewMat());
+  const mvp = new Float32Array(G3.mvp);
+  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  const bg = rgba(C.bg);
+  gl.clearColor(bg[0], bg[1], bg[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const light = document.documentElement.dataset.theme === "light";
+  // Bodenraster
+  const L = G3.pLine;
+  gl.useProgram(L.p); gl.uniformMatrix4fv(L.u.uMVP, false, mvp);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G3.gridBuf); gl.enableVertexAttribArray(L.a); gl.vertexAttribPointer(L.a, 3, gl.FLOAT, false, 0, 0);
+  const gc = light ? [0.29, 0.34, 0.4] : [0.64, 0.68, 0.73];
+  gl.uniform4f(L.u.uColor, gc[0], gc[1], gc[2], light ? 0.22 : 0.16); gl.drawArrays(gl.LINES, 0, G3.grid1);
+  gl.uniform4f(L.u.uColor, gc[0], gc[1], gc[2], light ? 0.45 : 0.34); gl.drawArrays(gl.LINES, G3.grid1, G3.grid5);
+  // Punktwolke
+  if (G3.n) {
+    const Pp = G3.pPts, b = G3.bounds, rr = rampRange();
+    gl.useProgram(Pp.p);
+    gl.uniformMatrix4fv(Pp.u.uMVP, false, mvp);
+    gl.uniform1f(Pp.u.uZ0, Math.max(0, b[2])); gl.uniform1f(Pp.u.uZ1, b[5]);
+    gl.uniform1f(Pp.u.uT0, rr[0]); gl.uniform1f(Pp.u.uT1, rr[1]);
+    const voxel = (G3.meta && G3.meta.voxel) || 0.05;
+    gl.uniform1f(Pp.u.uSize, (G3.H * G3.dpr / 2) / Math.tan(FOV / 2) * voxel * 0.95);
+    // Tiefenwirkung: entfernte Punkte laufen leicht in den Hintergrund
+    const ext = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+    gl.uniform1f(Pp.u.uFog0, Math.max(0.1, c.dist - ext * 0.3)); gl.uniform1f(Pp.u.uFog1, c.dist + ext * 0.7);
+    gl.uniform3f(Pp.u.uBg, bg[0], bg[1], bg[2]);
+    gl.uniform1f(Pp.u.uCut, isFinite(G3.cut) ? G3.cut : 1e9);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G3.buf); gl.enableVertexAttribArray(Pp.a); gl.vertexAttribPointer(Pp.a, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.POINTS, 0, G3.n);
+  }
+  // 2D-Lage aller Kräfte, durchscheinend über/unter der Punktwolke
+  if (G3.layerOn && hasLayer()) drawLayer(mvp, light);
+  // Kräfte: Stab vom Boden bis zur Sensorhöhe, Blickrichtung, Kugel
+  const labels = [];
+  const ag3 = (G3.meta && G3.meta.agents) || {};
+  for (const [name, rec] of agents) {
+    const a = rec.data;
+    let pose = a.pose ? [a.pose.x, a.pose.y, a.pose.theta] : null;
+    if (!pose && ag3[name] && ag3[name].pose) pose = ag3[name].pose;
+    if (!pose) continue;
+    const h = ag3[name] && ag3[name].height != null ? ag3[name].height : 1.2;
+    const col = rgba(rec.color, a.online ? 1 : 0.5);
+    const hx = -Math.sin(pose[2]), hy = Math.cos(pose[2]);
+    const v = new Float32Array([pose[0], pose[1], 0, pose[0], pose[1], h, pose[0], pose[1], h, pose[0] + hx * 0.7, pose[1] + hy * 0.7, h]);
+    gl.useProgram(L.p); gl.uniformMatrix4fv(L.u.uMVP, false, mvp);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G3.tmpBuf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(L.a); gl.vertexAttribPointer(L.a, 3, gl.FLOAT, false, 0, 0);
+    gl.disable(gl.DEPTH_TEST);   // Kräfte immer sichtbar, auch hinter Wänden
+    gl.uniform4f(L.u.uColor, col[0], col[1], col[2], col[3]); gl.drawArrays(gl.LINES, 0, 4);
+    const M = G3.pMark, ring = rgba(view.follow === name ? C.focus : C.bg);
+    gl.useProgram(M.p); gl.uniformMatrix4fv(M.u.uMVP, false, mvp);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G3.tmpBuf); gl.enableVertexAttribArray(M.a); gl.vertexAttribPointer(M.a, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(M.u.uSize, (view.follow === name ? 20 : 16) * G3.dpr);
+    gl.uniform4f(M.u.uColor, col[0], col[1], col[2], col[3]); gl.uniform4f(M.u.uRing, ring[0], ring[1], ring[2], 1);
+    gl.drawArrays(gl.POINTS, 1, 1);
+    gl.enable(gl.DEPTH_TEST);
+    const sp = project([pose[0], pose[1], h]);
+    if (sp && sp[0] >= 0 && sp[0] <= G3.W && sp[1] >= 0 && sp[1] <= G3.H) labels.push([name, a, sp]);   // außerhalb: kein Schild
+  }
+  const placed3 = [];
+  $("labels3d").innerHTML = labels.map(([name, a, p]) => {
+    const st = statusOf(a);
+    const wEst = 22 + name.length * 8.5 + (isSim(a) ? 36 : 0) + (st.short ? st.short.length * 7 + 6 : 0);
+    const flip = p[0] > G3.W - wEst - 20;
+    const top = placeLabel(placed3, flip ? p[0] - 12 - wEst : p[0] + 12, p[1] - 13, wEst, 26) + 13;
+    return `<div class="label3d" style="left:${p[0].toFixed(1)}px;top:${top.toFixed(1)}px${flip ? ";transform:translate(calc(-100% - 12px), -50%)" : ""}">${isSim(a) ? '<span class="tag-sim">SIM</span>' : ""}${esc(name)}${st.short ? `<span class="st ${st.cls}">${st.short}</span>` : ""}${speaking.has(name) ? `<span class="speak">${BARS(agents.get(name) ? agents.get(name).color : C.other)}spricht</span>` : ""}</div>`;
+  }).join("");
+  // Info
+  const info = $("info3d");
+  if (G3.n) {
+    const m = G3.meta || {};
+    info.hidden = false;
+    info.innerHTML = `<b class="num">${fmtInt(G3.n)}</b> Punkte${m.voxel ? `, Raster ${fmt(m.voxel * 100, 0)} cm` : ""}${m.t ? `, Stand ${clock(m.t)}` : ""}<br>
+      Ziehen dreht, Rechtsziehen oder Umschalt+Ziehen verschiebt, Mausrad zoomt.`;
+  } else info.hidden = true;
+}
+function drawRamp() {
+  const c = $("ramp"), g = c.getContext("2d"), rr = rampRange();
+  for (let i = 0; i < c.width; i++) {
+    const v = viridis(rr[0] + (rr[1] - rr[0]) * i / (c.width - 1));
+    g.fillStyle = `rgb(${v.map(x => Math.round(x * 255)).join(",")})`; g.fillRect(i, 0, 1, c.height);
+  }
+  const b = G3.bounds || [0, 0, 0, 0, 0, 2.5], z0 = Math.max(0, b[2]), z1 = b[5], ticks = [];
+  for (let z = Math.ceil(z0); z <= z1 - 0.4; z++) ticks.push(z);
+  const pos = z => ((z - z0) / Math.max(z1 - z0, 0.01) * 100).toFixed(1);
+  $("ramp-ticks").innerHTML = ticks.map(z => `<span style="left:${pos(z)}%${z === z0 ? ";transform:none" : ""}">${z} m</span>`).join("")
+    + `<span style="left:100%;transform:translateX(-100%)">${fmt(z1)} m</span>`;
+}
+
+// Bedienung 3D
+const gc = $("gl3d");
+let drag3 = null;
+gc.addEventListener("contextmenu", e => e.preventDefault());
+gc.addEventListener("pointerdown", e => {
+  if (!G3.cam) return;
+  drag3 = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey };
+  gc.setPointerCapture(e.pointerId); gc.classList.add("dragging");
+});
+gc.addEventListener("pointermove", e => {
+  if (!drag3) return;
+  const dx = e.clientX - drag3.x, dy = e.clientY - drag3.y;
+  drag3.x = e.clientX; drag3.y = e.clientY;
+  if (drag3.pan) pan3(dx, dy); else rotate3(dx, dy);
+});
+gc.addEventListener("pointerup", () => { drag3 = null; gc.classList.remove("dragging"); });
+gc.addEventListener("wheel", e => { e.preventDefault(); if (G3.cam) { G3.cam.dist = Math.max(0.5, Math.min(500, G3.cam.dist * Math.exp(e.deltaY * 0.0012))); G3.needs = true; } }, { passive: false });
+function rotate3(dx, dy) {
+  const c = G3.cam;
+  c.yaw -= dx * 0.008;
+  c.pitch = Math.max(0.03, Math.min(1.5703, c.pitch + dy * 0.008));
+  G3.needs = true;
+}
+function pan3(dx, dy) {
+  const c = G3.cam, { x, y } = camBasis(), k = 2 * c.dist * Math.tan(FOV / 2) / Math.max(G3.H, 1);
+  c.tx -= (x[0] * dx - y[0] * dy) * k; c.ty -= (x[1] * dx - y[1] * dy) * k; c.tz -= (x[2] * dx - y[2] * dy) * k;
+  G3.needs = true;
+}
+gc.addEventListener("keydown", e => {
+  if (!G3.cam) return;
+  const k = e.key, s = e.shiftKey;
+  if (k === "ArrowLeft") s ? pan3(40, 0) : rotate3(30, 0);
+  else if (k === "ArrowRight") s ? pan3(-40, 0) : rotate3(-30, 0);
+  else if (k === "ArrowUp") s ? pan3(0, 40) : rotate3(0, 20);
+  else if (k === "ArrowDown") s ? pan3(0, -40) : rotate3(0, -20);
+  else if (k === "+" || k === "=") { G3.cam.dist /= 1.2; G3.needs = true; }
+  else if (k === "-") { G3.cam.dist *= 1.2; G3.needs = true; }
+  else if (k === "0") resetCam();
+  else if (k === "d" || k === "D") topCam();
+  else return;
+  e.preventDefault();
+});
+
+// ---------- Zeichenschleife ----------
+(function loop() {
+  if (speaking.size && !reduceMotion && mode === "2d") needsDraw = true;   // Funk-Ringe laufen
+  if (mode === "2d" && needsDraw && W > 0) { needsDraw = false; draw(); }
+  if (mode === "3d" && G3.needs && G3.ok) { G3.needs = false; draw3d(); }
+  requestAnimationFrame(loop);
+})();
 
 // ---------- Leerer Zustand ----------
 $("cmd").textContent = `python fleet_client.py live --name A --server http://${location.host}`;
+$("cmd-sim").textContent = `python fleet_client.py sim --name S1 --server http://${location.host}`;
+$("cmd3d").textContent = `python fleet_client.py live3d --name C --server http://${location.host}`;
+$("cmd-funk").textContent = `python fleet_client.py live --name A --mic --server http://${location.host}`;
 $("copy").addEventListener("click", async () => {
   const text = $("cmd").textContent, btn = $("copy");
   try { await navigator.clipboard.writeText(text); }
@@ -505,13 +1584,197 @@ $("copy").addEventListener("click", async () => {
     ta.remove();
   }
   btn.textContent = "Kopiert";
-  setTimeout(() => { btn.textContent = "Befehl kopieren"; }, 1500);
+  setTimeout(() => { btn.textContent = "Sender-Befehl kopieren"; }, 1500);
 });
 
-setConn(false);
-$("empty").style.display = "flex";
-fetch("/api/state", { cache: "no-store" }).then(r => r.json()).then(s => { setConn(true); onState(s); }).catch(() => {});
+// ---------- Start ----------
+let theme = params.get("theme");
+if (!theme) try { theme = localStorage.getItem("einsatzkarte-theme"); } catch (_) { theme = null; }
+setTheme(theme === "light" ? "light" : "dark", false);
+setConn("lost", "Verbinde …");
+$("empty").hidden = false;
+tick();
+fetch("/api/state", { cache: "no-store" }).then(r => r.json()).then(onState).catch(() => lost());
 connect();
+
+// ---------- Funk ----------
+const colorOf = name => (agents.get(name) || {}).color || C.other;
+function onComms(c, fromState) {
+  const had = speaking.size, keyBefore = [...speaking.keys()].join();
+  comms = c;
+  speaking.clear();
+  if (c) for (const sp of c.speaking || []) speaking.set(sp.agent, { ...sp, recv: Date.now() });
+  $("listen").hidden = !c;
+  if (c && c.version !== commsVersion) loadComms();
+  const changed = keyBefore !== [...speaking.keys()].join();
+  if (changed || (!fromState && had !== speaking.size)) { if (!fromState) renderSidebar(); needsDraw = true; G3.needs = true; }
+  renderFunkHeader();
+  renderFunk();
+}
+async function loadComms() {
+  if (commsLoading) return;
+  commsLoading = true;
+  try {
+    const r = await (await fetch("/api/comms?limit=100", { cache: "no-store" })).json();
+    commsItems = r.items || []; commsVersion = r.version;
+    renderFunk(true);
+  } catch (_) { /* nächster Versuch beim nächsten Zustand */ }
+  commsLoading = false;
+  if (comms && comms.version !== commsVersion) loadComms();
+}
+const STT_NAME = { vosk: "Vosk", whisper: "Whisper", windows: "Windows-Spracherkennung", fake: "Testmodus" };
+function sttLine() {
+  const t = comms && comms.transcriber;
+  if (!t || t.status === "aus" || t.name === "none") return { text: "Spracherkennung aus", warn: false };
+  if (t.status === "laedt") return { text: `Spracherkennung (${STT_NAME[t.name] || t.name}) wird geladen …`, warn: false };
+  if (t.status === "bereit") return { text: `Spracherkennung: ${t.detail || STT_NAME[t.name] || t.name}`, warn: false };
+  return { text: `Spracherkennung ${STT_NAME[t.name] || t.name} nicht verfügbar`, warn: true, title: t.detail };
+}
+function transcriptHTML(it) {
+  if (it.status === "live") return '<p class="fk-text muted">Funkspruch läuft …</p>';
+  const st = it.transcript_status;
+  if (st === "fertig") return it.transcript ? `<p class="fk-text">„${esc(it.transcript)}“</p>` : '<p class="fk-text muted">Nichts erkannt.</p>';
+  if (st === "wartet") return '<p class="fk-text muted">Wird transkribiert …</p>';
+  if (st === "zu_kurz") return '<p class="fk-text muted">Zu kurz für eine Transkription.</p>';
+  if (st === "fehler") return `<p class="fk-text muted" title="${esc(it.transcript_error || "")}">Transkription fehlgeschlagen.</p>`;
+  return '<p class="fk-text muted">Keine Transkription.</p>';
+}
+const durOf = it => {
+  const sp = speaking.get(it.agent);
+  if (it.status === "live" && sp && sp.id === it.id) return sp.duration_s + (Date.now() - sp.recv) / 1000;
+  return it.duration_s || 0;
+};
+let funkKey = "";
+function renderFunk(force) {
+  const box = $("funk");
+  const n = comms ? comms.count : 0;
+  $("funk-count").textContent = n ? String(n) : "";
+  const bar = sttLine();
+  $("funk-bar").innerHTML = comms ? `<span class="${bar.warn ? "warn" : ""}"${bar.title ? ` title="${esc(bar.title)}"` : ""}>${esc(bar.text)}</span>` : "";
+  $("funk-none").hidden = !!commsItems.length;
+  $("funk-none-text").textContent = comms ? "Noch keine Funksprüche. Eine Kraft funkt, sobald ihr Sender mit Mikrofon läuft (Sprechtaste F oder Sprachaktivierung)."
+    : "Dieser Server bietet keinen Funk an (ältere Version von fleet_server.py).";
+  $("cmd-funk").hidden = !comms;
+  const items = commsItems;
+  const key = items.map(it => `${it.id}:${it.status}:${it.transcript_status}`).join("|") + "#" + [...speaking.keys()].join() + "#" + playingId;
+  if (key === funkKey && !force) { tickFunk(); return; }
+  funkKey = key;
+  const focusId = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.play : null;
+  box.innerHTML = items.map(it => {
+    const live = it.status === "live" && speaking.has(it.agent);
+    const btn = live ? `<span class="speak">${BARS(colorOf(it.agent))}spricht</span>`
+      : `<button class="btn" type="button" data-play="${it.id}" aria-label="Funkspruch von ${esc(it.agent)}, ${clock(it.start)}, ${playingId === it.id ? "anhalten" : "abspielen"}">${playingId === it.id ? ICON.pause + "Anhalten" : ICON.play + "Abspielen"}</button>`;
+    const flag = it.incomplete ? ' <span class="fk-flag">unterbrochen</span>' : "";
+    return `<li class="fk${live ? " live" : ""}" data-id="${it.id}">
+      <div class="fk-head"><span class="chip" style="background:${colorOf(it.agent)}"></span><span class="fk-name">${esc(it.agent)}</span>
+      <span class="fk-meta"><time>${clock(it.start)}</time> · <span data-dur="${it.id}">${fmt(durOf(it))} s</span>${flag}</span>${btn}</div>
+      ${transcriptHTML(it)}${playingId === it.id ? '<span class="fk-prog" id="fk-prog"></span>' : ""}</li>`;
+  }).join("");
+  box.hidden = !items.length;
+  if (focusId) { const b = box.querySelector(`[data-play="${focusId}"]`); if (b) b.focus(); }
+}
+function tickFunk() {
+  for (const it of commsItems) if (it.status === "live") {
+    const el = document.querySelector(`[data-dur="${it.id}"]`);
+    if (el) el.textContent = `${fmt(durOf(it))} s`;
+  }
+}
+setInterval(() => { if (speaking.size) tickFunk(); }, 250);
+function renderFunkHeader() {
+  const list = [...speaking.keys()];
+  $("k-funk").innerHTML = list.slice(0, 3).map(n => `<span class="speak">${BARS(colorOf(n))}${esc(n)} spricht</span>`).join("")
+    + (list.length > 3 ? `<span class="speak">+${list.length - 3} weitere</span>` : "");
+}
+function renderFunkTech() {
+  if (!comms) { $("sv-funk-save").textContent = $("sv-funk-stt").textContent = $("sv-funk-n").textContent = "–"; return; }
+  $("sv-funk-save").textContent = comms.save ? `auf dem Server gespeichert${comms.keep_days ? `, ${fmt(comms.keep_days, 0)} Tage` : ""}` : "nur im Arbeitsspeicher";
+  $("sv-funk-stt").textContent = sttLine().text.replace(/^Spracherkennung:? ?/, "") || "aus";
+  $("sv-funk-n").textContent = fmtInt(comms.count || 0);
+}
+
+// Abspielen fertiger Funksprüche
+const player = new Audio();
+let playingId = null;
+$("funk").addEventListener("click", e => {
+  const b = e.target.closest("[data-play]");
+  if (!b) return;
+  const id = Number(b.dataset.play), it = commsItems.find(x => x.id === id);
+  if (!it) return;
+  if (playingId === id) { player.pause(); return; }
+  player.src = it.url; playingId = id;
+  player.play().catch(() => { playingId = null; renderFunk(true); });
+  renderFunk(true);
+});
+player.addEventListener("timeupdate", () => {
+  const p = $("fk-prog");
+  if (p && player.duration) p.style.width = `${(player.currentTime / player.duration) * 100}%`;
+});
+for (const ev of ["pause", "ended", "error"]) player.addEventListener(ev, () => { playingId = null; renderFunk(true); });
+
+// Protokoll-Reiter
+function setLogTab(t) {
+  const funk = t === "funk";
+  $("ltab-ev").setAttribute("aria-selected", String(!funk)); $("ltab-ev").tabIndex = funk ? -1 : 0;
+  $("ltab-funk").setAttribute("aria-selected", String(funk)); $("ltab-funk").tabIndex = funk ? 0 : -1;
+  $("pane-ev").hidden = funk; $("pane-funk").hidden = !funk;
+  try { localStorage.setItem("einsatzkarte-log", t); } catch (_) { /* ohne Speicher */ }
+}
+$("ltab-ev").addEventListener("click", () => setLogTab("ev"));
+$("ltab-funk").addEventListener("click", () => setLogTab("funk"));
+document.querySelector(".ltabs").addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const next = $("pane-funk").hidden ? "funk" : "ev";
+  setLogTab(next); $(next === "funk" ? "ltab-funk" : "ltab-ev").focus(); e.preventDefault();
+});
+{ let t = params.get("log"); if (!t) try { t = localStorage.getItem("einsatzkarte-log"); } catch (_) { t = null; }
+  setLogTab(t === "funk" ? "funk" : "ev"); }
+
+// Live mithören: neue PCM-Stücke per Long-Poll holen und mit WebAudio abspielen.
+// Der Browser erlaubt Ton erst nach einer Nutzergeste - daher startet nur der Knopf den AudioContext.
+const LIVE = { on: false, ctx: null, gain: null, since: null, heads: new Map(), run: 0 };
+$("listen").addEventListener("click", () => {
+  LIVE.on = !LIVE.on;
+  $("listen").setAttribute("aria-pressed", String(LIVE.on));
+  if (LIVE.on) {
+    if (!LIVE.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { LIVE.on = false; $("listen").setAttribute("aria-pressed", "false"); return; }
+      LIVE.ctx = new AC(); LIVE.gain = LIVE.ctx.createGain(); LIVE.gain.connect(LIVE.ctx.destination);
+    }
+    LIVE.ctx.resume();
+    LIVE.since = null; LIVE.heads.clear();
+    liveLoop(++LIVE.run);
+  } else if (LIVE.ctx) LIVE.ctx.suspend();
+});
+async function liveLoop(run) {
+  while (LIVE.on && run === LIVE.run) {
+    try {
+      const url = LIVE.since == null ? "/api/comms/live" : `/api/comms/live?since=${LIVE.since}&wait=1`;
+      const r = await (await fetch(url, { cache: "no-store" })).json();
+      if (!(LIVE.on && run === LIVE.run)) return;
+      if (LIVE.since != null) for (const c of r.chunks || []) playChunk(c);
+      LIVE.since = r.next;
+    } catch (_) { await new Promise(res => setTimeout(res, 1000)); }
+  }
+}
+function playChunk(c) {
+  const ctx = LIVE.ctx, bin = atob(c.pcm || ""), n = bin.length >> 1;
+  if (n) {
+    const buf = ctx.createBuffer(1, n, c.rate || 16000), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+      if (v >= 32768) v -= 65536;
+      ch[i] = v / 32768;
+    }
+    const now = ctx.currentTime;
+    let t = LIVE.heads.get(c.id);
+    if (t == null || t < now || t > now + 2) t = now + 0.15;      // Jitterpuffer 150 ms, Rückstau verwerfen
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(LIVE.gain); src.start(t);
+    LIVE.heads.set(c.id, t + buf.duration);
+  }
+  if (c.end) setTimeout(() => LIVE.heads.delete(c.id), 3000);
+}
 </script>
 </body>
 </html>

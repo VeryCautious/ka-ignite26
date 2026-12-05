@@ -8,11 +8,14 @@ Ablauf:
   3. waehrenddessen /api/state mit 20 Hz abfragen (Pose je Umdrehungsnummer mitschreiben),
      /api/stream (SSE) kurz mitlesen, Fehlerfaelle der Schnittstelle pruefen (400, 409)
   4. danach C: Live-Weg des Senders mit der Tisch-Aufnahme ueber ReplaySource (--fake)
-  5. Referenz: dieselbe Aufnahme offline mit fleetmap.map_capture kartieren und die Posen von
+  5. Schnittstellen-Erweiterungen (ARCHITECTURE.md): /api/map?engine=2d, state.engines, scan3d
+     (400 ohne joints0, waagrechte Gelenke -> 2D-Engine), simulierte Kraefte (others_truth, state.sim)
+  6. Referenz: dieselbe Aufnahme offline mit fleetmap.map_capture kartieren und die Posen von
      A und B je Umdrehung damit vergleichen; Waende, Raster-PNG, Latenz und Verwerfungen pruefen
 
     py -3.13 fleet_test.py                               # Windows
     py -3.13 fleet_test.py --port 8800 --max-queue 3 --keep-log
+    py -3.13 fleet_test.py --engines 2d                  # Server nur mit der 2D-Engine
     python3 fleet_test.py                                # Linux/WSL
 """
 import argparse
@@ -143,7 +146,7 @@ def compare(track, ref):
 
 def check_revclock():
     """RevClock gegen die echten (sprunghaften) WSL-Ankunftszeiten der Aufnahmen pruefen."""
-    from fleet_client import RevClock
+    from fleet.sources.live import RevClock
     from rplidar_capture import load_capture
 
     out = []
@@ -162,12 +165,59 @@ def check_revclock():
     return out
 
 
+def check_alignment():
+    """Unit-Test der Sim-Ausrichtung (fleet_server.align_rigid_2d) mit bekannter Transformation.
+    -> Liste (name, ok, detail)."""
+    from fleet_server import align_rigid_2d, apply_align
+
+    rng = np.random.default_rng(1)
+    out = []
+    phi, tx, ty = np.radians(37.0), 4.2, -1.3
+    T = (phi, tx, ty)
+    tru = np.c_[rng.uniform(-5, 5, (300, 2)), rng.uniform(-np.pi, np.pi, 300)]
+    est = np.array([apply_align(T, p) for p in tru])
+    est[:, :2] += rng.normal(0, 0.03, (300, 2))
+    e_phi, e_tx, e_ty, rms = align_rigid_2d(est, tru)
+    ok = abs(np.degrees(wrap(e_phi - phi))) < 0.5 and np.hypot(e_tx - tx, e_ty - ty) < 0.02 and 0.02 < rms < 0.06
+    out.append(("Sim-Ausrichtung: Kabsch findet bekannte Transformation", ok,
+                f"Drehung {np.degrees(e_phi):.2f} (soll 37), Versatz ({e_tx:.3f}, {e_ty:.3f}) (soll (4.2, -1.3)), "
+                f"Rest {rms * 100:.1f} cm"))
+    # eine Kraft steht still (Ausdehnung < 0,5 m): Drehung aus der Richtungsdifferenz
+    tru1 = np.c_[np.full(30, 2.0) + rng.normal(0, 0.01, 30), np.full(30, 1.0), np.full(30, 0.3)]
+    est1 = np.array([apply_align(T, p) for p in tru1])
+    e_phi, e_tx, e_ty, rms = align_rigid_2d(est1, tru1)
+    p_est = apply_align((e_phi, e_tx, e_ty), (2.0, 1.0, 0.3))
+    p_ok = apply_align(T, (2.0, 1.0, 0.3))
+    ok = abs(np.degrees(wrap(e_phi - phi))) < 0.1 and np.hypot(p_est[0] - p_ok[0], p_est[1] - p_ok[1]) < 0.01
+    out.append(("Sim-Ausrichtung: eine stehende Kraft -> Drehung aus theta", ok,
+                f"Drehung {np.degrees(e_phi):.2f} (soll 37), Rest {rms * 100:.1f} cm"))
+    return out
+
+
+def real_revolutions(path, n, skip=40):
+    """n echte Umdrehungen (Winkel, Distanz mm) aus einer Aufnahme."""
+    from rplidar_capture import iter_revolutions, load_capture
+
+    revs = [(a, d) for _r, t, a, d, _q in iter_revolutions(load_capture(path)) if len(t) > 100]
+    return revs[skip:skip + n]
+
+
+def scan_msg(agent, session, revs, t0, **head):
+    scans = []
+    extra = head.pop("per_scan", None) or (lambda k: {})
+    for k, (a, d) in enumerate(revs):
+        scans.append({"seq": k + 1, "t": t0 + 0.1 * k, "period": 0.1, "angle": [round(float(v), 2) for v in a],
+                      "dist": [round(float(v), 1) for v in d], **extra(k)})
+    return {"agent": agent, "session": session, **head, "scans": scans}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=0, help="0 = freien Port suchen")
     ap.add_argument("--max-queue", type=int, default=10)
     ap.add_argument("--keep-log", action="store_true", help="Server-Ausgabe am Ende zeigen")
     ap.add_argument("--no-fake-live", action="store_true", help="Schritt 4 (Live-Weg mit --fake) auslassen")
+    ap.add_argument("--engines", default=None, help="an den Server weiterreichen (Standard: dessen Standard)")
     args = ap.parse_args()
     port = args.port or free_port()
     base = f"http://127.0.0.1:{port}"
@@ -182,7 +232,8 @@ def main():
     log_path = os.path.join(tempfile.gettempdir(), f"fleet_test_server_{port}.log")
     srv_log = open(log_path if args.keep_log else os.devnull, "w")
     srv = subprocess.Popen([py, os.path.join(HERE, "fleet_server.py"), "--host", "127.0.0.1", "--port", str(port),
-                            "--max-queue", str(args.max_queue), "--status", "5"], cwd=HERE,
+                            "--max-queue", str(args.max_queue), "--status", "5"]
+                           + (["--engines", args.engines] if args.engines else []), cwd=HERE,
                            stdout=srv_log, stderr=subprocess.STDOUT)
     procs = [srv]
     try:
@@ -247,6 +298,70 @@ def main():
                   f"Umlauf {c and c['period_ms']} ms, Zustand {c and c['state']}")
         else:
             s2 = s
+
+        # --- Erweiterungen der Schnittstelle (ARCHITECTURE.md) ---
+        print("\nSchnittstellen-Erweiterungen (Engines, scan3d, Simulation)", flush=True)
+        st0 = get_json(base, "/api/state")
+        engs = {e["name"]: e for e in st0.get("engines", [])}
+        check("state.engines vorhanden, 2d = Primaer-Engine mit Karten-Meta",
+              "2d" in engs and engs["2d"]["view"] == "2d" and engs["2d"]["primary"]
+              and engs["2d"]["map"].get("version", 0) >= 1 and st0["map"] == engs["2d"]["map"],
+              ", ".join(f"{e['name']} ({e['title']}, {e['kinds']})" for e in st0.get("engines", [])))
+        for _ in range(3):   # Karte koennte sich zwischen den Abfragen aendern
+            r1 = urllib.request.urlopen(base + "/api/map", timeout=5).read()
+            r2 = urllib.request.urlopen(base + "/api/map?engine=2d", timeout=5).read()
+            if r1 == r2:
+                break
+        check("/api/map?engine=2d gleich /api/map", r1 == r2, f"{len(r1)} / {len(r2)} Bytes")
+        m0 = get_json(base, "/api/map?points=0")
+        p1 = urllib.request.urlopen(base + "/api/map.png", timeout=5).read()
+        p2 = urllib.request.urlopen(base + "/api/2d/map.png", timeout=5).read()
+        check("/api/map?points=0 ohne Punkte, /api/map.png = /api/2d/map.png",
+              m0["points"] is None and m0["engine"] == "2d" and "walls" in m0 and p1 == p2 and p1[:4] == b"\x89PNG")
+        try:
+            urllib.request.urlopen(base + "/api/map?engine=gibtsnicht", timeout=5)
+            code = 200
+        except urllib.error.HTTPError as e:
+            code = e.code
+        check("unbekannte Engine -> 404", code == 404, f"{code}")
+
+        revs = real_revolutions(TABLE, 5)
+        t0 = time.time()
+        msg = scan_msg("D", "drei-d", revs[:1], t0, kind="scan3d", source="live3d")
+        st, r = post(base, "/api/scan", json.dumps(msg).encode())
+        check("scan3d ohne joints0 -> 400", st == 400, f"{st} {r.get('error')}")
+        msg = scan_msg("D", "drei-d", revs, t0, kind="scan3d", source="live3d",
+                       mount={"type": "two_axis", "axes": ["z", "x"], "height": 1.2},
+                       per_scan=lambda k: {"joints0": [0.0, 0.0], "joints1": [0.0, 0.0]})
+        st, r = post(base, "/api/scan", json.dumps(msg).encode())
+        time.sleep(1.0)
+        sd = get_json(base, "/api/state")
+        d = next((a for a in sd["agents"] if a["name"] == "D"), None)
+        check("scan3d mit waagrechten Gelenken (0, 0) angenommen + von der 2D-Engine verarbeitet",
+              st == 200 and r.get("accepted") == 5 and d is not None and d["processed"] == 5 and d["empty"] == 0
+              and d["kind"] == "scan3d" and d["joints"] == [0.0, 0.0] and d["state"] in ("WARTET", "VERFOLGT", "UNSICHER"),
+              f"HTTP {st}, angenommen {r.get('accepted')}, verarbeitet {d and d['processed']}, Zustand {d and d['state']}")
+
+        # simulierte Kraefte: others_truth (gleiche Welt, Sim-Rahmen), state.sim
+        truth = lambda x, y: (lambda k: {"truth": [x, y + 0.01 * k, 0.5]})
+        ms1 = scan_msg("S1", "sim-1", revs[:2], t0, source="sim", sim=True, world="testwelt", per_scan=truth(1.0, 2.0))
+        ms2 = scan_msg("S2", "sim-2", revs[:2], t0, source="sim", sim=True, world="testwelt", per_scan=truth(5.0, 6.0))
+        ms3 = scan_msg("S3", "sim-3", revs[:2], t0, source="sim", sim=True, world="andere", per_scan=truth(9.0, 9.0))
+        post(base, "/api/scan", json.dumps(ms1).encode())
+        post(base, "/api/scan", json.dumps(ms3).encode())
+        st, r = post(base, "/api/scan", json.dumps(ms2).encode())
+        ot = r.get("others_truth")
+        check("others_truth: andere Sim-Kraefte derselben Welt", st == 200 and ot is not None
+              and [o[0] for o in ot] == ["S1"] and abs(ot[0][1] - 1.0) < 1e-6 and abs(ot[0][2] - 2.01) < 1e-6, f"{ot}")
+        st, r = post(base, "/api/scan", json.dumps(scan_msg("D", "drei-d", revs[:1], t0 + 5, kind="scan3d",
+                     per_scan=lambda k: {"joints0": [0.0, 0.0]})).encode())
+        check("keine others_truth fuer echte Sender", st == 200 and "others_truth" not in r, f"{st} {sorted(r)}")
+        time.sleep(0.5)
+        ss = get_json(base, "/api/state")
+        s1 = next((a for a in ss["agents"] if a["name"] == "S1"), {})
+        check("state.sim + Agent-Felder der Simulation", ss["sim"]["active"] and ss["sim"]["worlds"] == ["andere", "testwelt"]
+              and s1.get("sim") is True and s1.get("world") == "testwelt" and s1.get("source") == "sim"
+              and "truth" in s1 and "truth_error_m" in s1, f"{ss['sim']}")
 
         m = get_json(base, "/api/map")
         req = urllib.request.urlopen(base + m["raster"]["url"], timeout=5)
@@ -329,6 +444,10 @@ def main():
     except ImportError:
         check("Raster-PNG beginnt mit PNG-Signatur", png[:8] == b"\x89PNG\r\n\x1a\n")
     check("keine Engine-Fehler", st["errors"] == 0, st["last_error"] or "")
+
+    print("\nSim-Ausrichtung (Unit-Test):")
+    for name, ok, detail in check_alignment():
+        check(name, ok, detail)
 
     print("\nRevClock gegen echte Ankunftszeiten der Aufnahmen (WSL) (Fehler im Abstand aufeinanderfolgender Umdrehungen, ms p50/p95/max):")
     for name, raw, rc in check_revclock():

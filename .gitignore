@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+# Funk-Aufnahmen (fleet/comms/hub.py, COMMS.md)
+/comms/
+/models/

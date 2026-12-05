@@ -1,0 +1,13 @@
+{
+  "name": "capture",
+  "description": "Grundriss aus der Aufnahme scan_20261204_222842 (echtes Gebaeude, Waende mit Luecken)",
+  "wall_height": 2.5,
+  "floorplan": "captures/scan_20261204_222842_floorplan.json",
+  "floorplan_walls_only": true,
+  "spawns": [
+    [0.0, 0.0, 0],
+    [0.3, 1.2, 10],
+    [0.5, 10.0, -90],
+    [8.0, 20.0, 180]
+  ]
+}

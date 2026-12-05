@@ -1,13 +1,18 @@
 # Fleet-Karten-Server
 
-Mehrere Laptops mit je einem RPLIDAR C1 speisen eine gemeinsame Karte (`fleetmap.py`).
+Mehrere Laptops mit je einem RPLIDAR C1 speisen gemeinsame Karten (2D: `fleetmap.py`, 3D: Voxel).
+Quellen (Sender) und Karten-Engines (Server) sind austauschbar - Aufbau, Registry und alle
+Vertraege stehen in **`ARCHITECTURE.md`**; hier nur Betrieb und Schnittstelle.
 
 | Datei | Aufgabe |
 |---|---|
-| `fleet_server.py` | HTTP-Server: nimmt Scans an, ein Worker-Thread fuettert die Engine, liefert Zustand + Karte |
-| `fleet_engine.py` | duenner Adapter: einzige Stelle, die `fleetmap` / `floorplan` benutzt |
-| `fleet_client.py` | Sender: live vom Lidar oder Aufnahme in Echtzeit abspielen |
-| `fleet_test.py` | Ende-zu-Ende-Test mit Aufnahmen (A + B wie in `fleet_sim.py`) |
+| `fleet_server.py` | HTTP-Server: nimmt Scans an, ein Worker-Thread fuettert die Engines, liefert Zustand + Karten |
+| `fleet/engines/map2d.py` | 2D-Engine: einzige Stelle, die `fleetmap` / `floorplan` benutzt (PNG: `fleet/pngutil.py`) |
+| `fleet_client.py` | Sender: Unterkommando = Quelle aus `fleet/sources/` (`live`, `replay`, `sim`, `live3d`) |
+| `fleet/sources/live.py`, `replay.py` | Lidar live (mit `RevClock`) bzw. Aufnahme in Echtzeit abspielen |
+| `fleet_engine.py` | nur noch Kompatibilitaets-Huelle der alten Engine-Schnittstelle |
+| `fleet_test.py` | Ende-zu-Ende-Test mit Aufnahmen (A + B wie in `fleet_sim.py`) plus Schnittstellen-Erweiterungen |
+| `fleet/comms/` | Funk (optional): Mikrofon der Sender -> Funksprueche, Live-Mithoeren, Transkription - siehe **`COMMS.md`** |
 
 Zielplattform: **Windows mit Python 3.13** (`C:\Python313\python.exe`, aufrufen mit `py -3.13`;
 `python` im PATH kann eine andere Version ohne numpy sein). Laeuft unveraendert auch unter
@@ -15,9 +20,11 @@ Linux/WSL (`python3`).
 
 Abhaengigkeiten:
 - Server: numpy, scipy, pyserial (wird ueber `rplidar_odometry` -> `rplidar_capture` importiert), Standardbibliothek.
-- Sender live: **nur pyserial** + Standardbibliothek; neben `fleet_client.py` muss `rplidar_c1.py` liegen.
-  Frischer Laptop: `py -3.13 -m pip install pyserial`, dann die beiden Dateien kopieren.
-- Sender `replay` / `--fake`: zusaetzlich numpy (`rplidar_capture.py` daneben).
+- Sender live: **nur pyserial** + Standardbibliothek; neben `fleet_client.py` muessen `rplidar_c1.py`
+  und der Ordner `fleet/` liegen. Frischer Laptop: `py -3.13 -m pip install pyserial`, dann
+  `fleet_client.py`, `rplidar_c1.py` und `fleet/` kopieren. Der Sender importiert nur die gewaehlte
+  Quelle; `live` laeuft ohne numpy.
+- Sender `replay` / `--fake` / `sim`: zusaetzlich numpy (`rplidar_capture.py` daneben).
 - Kein websockets/aiohttp: HTTP + JSON + Server-Sent Events gehen mit der Standardbibliothek auf
   beiden Seiten und direkt aus dem Browser (`fetch`, `EventSource`).
 
@@ -28,8 +35,9 @@ installiert ist, genuegt `python` (Linux/macOS: `python3`). Der Server braucht `
 und `scipy`, der Sender im Live-Betrieb nur `pyserial`.
 
 ```powershell
-# Server (alle Schnittstellen, Port 8765)
+# Server (alle Schnittstellen, Port 8765, Engines 2d,3d)
 py -3.13 fleet_server.py
+py -3.13 fleet_server.py --engines 2d          # nur die 2D-Karte (wie vor dem Umbau)
 py -3.13 fleet_server.py --port 9000 --max-queue 10 --map-period 1.0
 
 # Sender live (je Laptop ein eindeutiger Name); COM-Port wird gesucht (CP210x), sonst --port
@@ -44,9 +52,19 @@ py -3.13 fleet_client.py replay captures\scan_20261204_211110.csv --name B --sta
 # Live-Weg ohne Lidar (ReplaySource statt serieller Schnittstelle)
 py -3.13 fleet_client.py live --name C --fake captures\scan_20261204_210651.csv --duration 8
 
-# Test (startet Server + Sender selbst auf einem freien Port 127.0.0.1, ca. 40 s)
+# Simulation / 3D-Halterung: Optionen der Quelle zeigen (SIM.md, HARDWARE_3D.md)
+py -3.13 fleet_client.py sim -h
+py -3.13 fleet_client.py live3d -h
+
+# Test (startet Server + Sender selbst auf einem freien Port 127.0.0.1, ca. 45 s)
 py -3.13 fleet_test.py
+py -3.13 fleet_test.py --engines 2d
 ```
+
+Gemeinsame Sender-Optionen fuer alle Quellen: `--name` (Pflicht), `--server`, `--queue`, `--quiet`.
+`--engines`: erste = Primaer-Engine (ihre Posen erscheinen im Zustand und gehen als `pose_hint` an die
+anderen). Eine Engine, deren Modul fehlt oder beim Import scheitert, wird mit Warnung uebersprungen.
+Fehlt das Modul einer Quelle, bricht nur dieses Unterkommando mit klarer Meldung ab.
 
 Aus WSL heraus geht dasselbe mit `/mnt/c/Python313/python.exe fleet_test.py`.
 
@@ -93,7 +111,7 @@ Alter des letzten Signals, Verzoegerung und verworfene Scans, darunter die Ereig
 Der **Sender** schickt Rohwerte: Winkel (Grad) und Distanz (mm) aller Punkte mit Echo, in
 Messreihenfolge, dazu Ende-Zeit und Dauer der Umdrehung auf seiner eigenen Uhr.
 
-Der **Server** (`fleet_engine.umdrehung_zu_scan`) rechnet nach x/y um (`polar_to_xy`), filtert
+Der **Server** (`fleet.protocol.Scan`, 2D-Engine: `Scan.xy_filtered`) rechnet nach x/y um (`polar_to_xy`), filtert
 0,5-12 m und vergibt die Zeit je Punkt aus dem Winkel: `t_i = t_ende - (Restwinkel / 360) * periode`.
 Gruende:
 - Konventionen (Winkelrichtung, Entfernungsfilter, Mindestpunktzahl) gibt es nur an einer Stelle,
@@ -105,7 +123,7 @@ Gruende:
 Die **Zeitachse je Umdrehung** baut der Sender, weil nur er die Umdrehungsnummern sieht. Die
 seriellen Daten kommen gebuendelt an, unter WSL springt zudem die Systemuhr (in der Tisch-Aufnahme
 1,7 s; die Aufnahmen stammen aus WSL). Live benutzt der Sender die monotone Uhr des Treibers.
-`RevClock` in `fleet_client.py` rechnet darum `Zeit = vorige Zeit + Umdrehungen x Umlaufdauer`
+`RevClock` in `fleet/sources/live.py` rechnet darum `Zeit = vorige Zeit + Umdrehungen x Umlaufdauer`
 (Umlaufdauer = Ausgleichsgerade ueber die letzten 600 Umdrehungen) und zieht nur sanft an die
 untere Huelle der Ankunftszeiten. Die ersten 2 s nach dem Start (Motor-Hochlauf) werden verworfen
 (`--warmup`). Beim Abspielen werden die neu berechneten Zeiten von `load_capture` geschickt.
@@ -122,6 +140,11 @@ Alles HTTP/1.1 mit Keep-Alive, JSON, CORS offen (`Access-Control-Allow-Origin: *
 spaetere Browser-Oberflaeche von anderswo zugreifen kann.
 
 ### `POST /api/scan`
+
+Kopf und Scans wie unten; dazu (alle optional, alte Sender bleiben gueltig, Einzelheiten
+`fleet/protocol.py`): `kind` (`scan2d` Standard / `scan3d`), `source`, `sim`, `world`, `mount` im Kopf,
+`joints0`/`joints1` (Pflicht bei `scan3d`, sonst 400) und `truth` je Scan. Die 2D-Engine nutzt von
+`scan3d` nur Umdrehungen mit waagrechter Messebene.
 
 ```json
 {
@@ -143,6 +166,8 @@ spaetere Browser-Oberflaeche von anderswo zugreifen kann.
 Antworten:
 - `200 {"ok": true, "accepted": 1, "queue": 0, "dropped": 3, "state": "VERFOLGT", "pose": [x, y, theta]}`
   (Pose/Zustand = letzter veroeffentlichter Stand, damit der Sender-Laptop seine Lage anzeigen kann)
+- simulierte Sender bekommen zusaetzlich `"others_truth": [["B", x, y], ...]` (wahre Positionen der
+  anderen Sim-Kraefte derselben Welt, die in den letzten 3 s gesendet haben, Sim-Weltrahmen)
 - `400` ungueltiges JSON / Feld, `409` Name wird gerade von einer anderen Sitzung benutzt
   (die alte Sitzung muss 1 s still sein, bevor eine neue den Namen bekommt), `413` zu gross.
 
@@ -175,14 +200,26 @@ weniger als 30 Punkten nach dem Filter zaehlen als `empty`.
 }
 ```
 
+Neu (Format siehe `ARCHITECTURE.md`): `engines` (je Engine Name, Titel, Ansicht, Scan-Arten,
+`primary`, Karten-Meta `map`, Zaehler `stats`), `sim` (`active`, `worlds`, `aligned`, `align_rms_m`,
+je Welt `align`), je Einsatzkraft `kind`, `source`, `sim`, `world`, `joints`, `truth`, `truth_error_m`.
+`map` ist die Meta der Engine `2d`. `stats.errors` = Summe der Engine-Fehler.
+
+Sim-Ausrichtung: je Welt starre 2D-Transformation (Kabsch ohne Skalierung) Sim-Welt -> Kartenrahmen
+aus den letzten 2000 Paaren (Pose der Primaer-Engine, `truth`) im Zustand VERFOLGT, ~1x/s neu,
+`aligned` ab 20 Paaren. Liegen die wahren Positionen enger als 0,5 m beieinander, kommt die Drehung
+aus der mittleren Richtungsdifferenz. `truth` steht dann im Kartenrahmen, `truth_error_m` = Abstand.
+
 Latenzen (letzte 600 Scans je Kraft): `server_*` = Empfang bis verarbeitet (immer gueltig),
 `e2e_*` = `sent` bis verarbeitet (nur bei synchronen Uhren, z.B. Sender auf dem Server-Rechner),
 `lag_median` = Ende der Umdrehung (auf Serveruhr abgebildet) bis verarbeitet - waechst er, laeuft
 die Engine hinterher. Zeitstempel (`t`, `last_seen`, Ereignisse) sind Unix-Sekunden der Serveruhr.
 
-### `GET /api/map` (`?points=0` ohne Hindernispunkte)
+### `GET /api/map` (`?engine=2d` Standard, `?points=0` ohne Hindernispunkte)
 
-Hoechstens alle `--map-period` s neu (nur wenn sich die Karte geaendert hat).
+Hoechstens alle `--map-period` s neu (nur wenn sich die Karte geaendert hat). `version` zaehlt der
+Server je Engine, dazu `"engine": "2d"`. `?engine=3d`: Punktwolke, Format in `ARCHITECTURE.md`.
+Unbekannte/nicht laufende Engine -> 404. Dateien einer Engine: `GET /api/<engine>/<datei>`.
 
 ```json
 {
@@ -192,23 +229,31 @@ Hoechstens alle `--map-period` s neu (nur wenn sich die Karte geaendert hat).
   "doors": [[x1, y1, x2, y2], ...],      // erkannte Durchgaenge
   "wall_length_m": 29.2,
   "points": [x0, y0, x1, y1, ...],       // belegte Zellen (Hindernisse), flach, m auf 1 cm gerundet
-  "raster": {"url": "/api/map.png?v=27", "origin": [-6.45, 7.3], "res": 0.05, "width": 512, "height": 422,
+  "raster": {"url": "/api/2d/map.png?v=27", "origin": [-6.45, 7.3], "res": 0.05, "width": 512, "height": 422,
              "values": {"0": "unbekannt", "1": "frei", "2": "belegt"}}
 }
 ```
 
-### `GET /api/map.png`
+### `GET /api/map.png` (= `/api/2d/map.png`)
 
 Paletten-PNG (1 Byte je Zelle, 5 cm): Index 0 unbekannt (transparent), 1 frei (dunkel), 2 belegt
 (gelb). Pixel (Spalte c, Zeile r) = Zelle mit `x = origin[0] + (c + 0,5) * res`,
 `y = origin[1] - (r + 0,5) * res` - Norden (+y) oben, direkt mit `drawImage` zeichenbar.
 Gebaeude-Aufnahme (5 min): 691 x 975 Zellen, 21 kB PNG; JSON mit Punkten 115 kB.
 
+### Funk: `/api/comms/*`
+
+`POST /api/comms/audio` (rohes PCM 16 kHz mono 16 bit), `GET /api/comms` (Liste), `GET /api/comms/<id>.wav`,
+`GET /api/comms/live?since=<n>` (Live-Mithoeren), Feld `comms` in `/api/state`, SSE `event: comms`.
+Server-Optionen `--transcriber none|fake|vosk|whisper|windows`, `--comms-dir`, `--comms-keep-days`,
+`--no-comms-save`; Sender-Optionen `--mic`, `--ptt`/`--vox`, `--mic-file` fuer alle Quellen.
+Einzelheiten, Tasten, Installation und Datenschutz: **`COMMS.md`**.
+
 ### `GET /api/stream?hz=5` (Server-Sent Events)
 
 `event: state` mit demselben Inhalt wie `/api/state` (bei Aenderung, hoechstens `hz` mal/s,
 sonst 1/s als Lebenszeichen), `event: map` mit `map`-Metadaten, sobald eine neue Kartenversion
-fertig ist (dann `/api/map` neu holen). Im Browser: `new EventSource(url)`.
+fertig ist, je Engine mit Feld `"engine"` (dann `/api/map?engine=...` neu holen). Im Browser: `new EventSource(url)`.
 
 ## Aufbau und Echtzeit
 
@@ -221,12 +266,15 @@ fertig ist (dann `/api/map` neu holen). Im Browser: `new EventSource(url)`.
   und kippte in 1 von 4 Laeufen (306 von 436 verworfen): Verluste -> Odometrie reisst ab ->
   Wiederfinde-Suche -> weitere Verluste. Die Grenze 10 bleibt als Reserve.
 - Startet ein Sender neu (neue Sitzung unter gleichem Namen), verwirft der Server dessen alte Scans und
-  setzt die Einsatzkraft in der Engine zurueck (`reset_agent`): sie ordnet sich neu in die Karte ein.
+  setzt die Einsatzkraft in allen Engines zurueck (`reset_agent`): sie ordnet sich neu in die Karte ein.
 - **Ein** Worker-Thread nimmt jeweils den Scan mit der aeltesten Zeit ueber alle Kraefte (zeitlich
-  verzahnt), ruft die Engine auf und veroeffentlicht danach einen neuen, nie mehr veraenderten
+  verzahnt), baut daraus einen `fleet.protocol.Scan`, ruft alle Engines mit passender Scan-Art auf
+  (Reihenfolge von `--engines`) und veroeffentlicht danach einen neuen, nie mehr veraenderten
   Zustands-Schnappschuss. Leser tauschen nur Referenzen und blockieren den Worker nicht.
-- Hoechstens 1x/s kopiert der Worker die Karte (`occupied_points()` + Kopie von `grid.L`, 10-30 ms);
-  Waende (`extract_walls`, 0,05-0,35 s), Raster, PNG und JSON baut ein eigener Karten-Thread.
-- Engine-Ausnahmen werden gezaehlt (`stats.errors`, `last_error`), der Server laeuft weiter.
+- Hoechstens 1x/s je Engine kopiert der Worker die Karte (2D: `occupied_points()` + Kopie von `grid.L`,
+  10-30 ms); Waende (`extract_walls`, 0,05-0,35 s), Raster, PNG und JSON baut ein eigener Karten-Thread
+  (Engines nacheinander).
+- Engine-Ausnahmen werden je Engine gezaehlt (`engines[].stats`, Summe in `stats.errors`, `last_error`),
+  der Server laeuft weiter.
 - Der Sender hat ebenfalls eine begrenzte Warteschlange (`--queue 5`), sendet bei Rueckstau bis zu
   5 Umdrehungen in einer Anfrage und verbindet sich nach Netzfehlern selbst neu.
